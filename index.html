@@ -1,0 +1,1430 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Heart Rate Monitor</title>
+<meta name="claude:search" content="A live heart-rate training dashboard that connects to a Bluetooth chest strap. Shows the current BPM in large zone-coloured digits, a scrolling chart, interval timing, time in each heart-rate zone and estimated calories. Saved sessions can be reopened, joined, and copied to another device or browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* Layout: one-screen training dashboard — live number, stats row, full-bleed chart, interval controls,
+     time-in-zone table, settings, device footer. Deliberately light-only (white, black labels). */
+  :root {
+    --bg: #ffffff; --fg: #1a1a2e; --ink: #000000; --num: #333333;
+    --line: #dde1e9; --panel: #fafbfc; --track: #f0f2f5;
+    --green: #1e8e3e; --blue: #1a73e8; --orange: #f97316; --red: #e8294a;
+    --amber: #f59e0b; --sky: #3b82f6; --teal: #14b8a6; --lime: #22c55e; --grey: #9ca3af;
+    --mono: 'Roboto Mono', 'Cascadia Mono', 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
+    --sans: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    color-scheme: light;
+    font-size: clamp(12px, 3.6vw, 22px);   /* everything is in rem, so this scales the app to the screen */
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body {
+    background: var(--bg); color: var(--fg); font-family: var(--mono);
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .card { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; width: 100%; height: 100%; overflow: hidden; }
+  @media (min-width: 640px), (min-aspect-ratio: 575/1000) { .card { overflow-y: auto; } }   /* a low window can scroll down to the last rows */
+
+  /* Live number */
+  .bpm-display { display: flex; align-items: flex-end; justify-content: center; gap: 0.5rem; width: 100%; padding-top: 0.6rem; }
+  .bpm-box { position: relative; min-width: 18rem; min-height: 10rem; display: flex; align-items: flex-end; justify-content: flex-start; gap: 0.4rem; }
+  .bpm-value {
+    font-size: 10rem; font-weight: 700; line-height: 1; color: var(--red);
+    font-variant-numeric: tabular-nums; min-width: 3ch; text-align: right;
+    transition: color 0.4s;
+  }
+  .bpm-tag { font-family: var(--sans); font-size: 0.9rem; font-weight: 600; letter-spacing: 0.1em; color: var(--red); padding-bottom: 0.9rem; transition: color 0.4s; }
+  .btn-big {
+    position: absolute; inset: 0; margin: auto; width: 75%; height: 75%;
+    font-size: 2.5rem; line-height: 1.2; border-radius: 14px;
+  }
+  .bpm-right { display: flex; flex-direction: column; gap: 0.3rem; align-self: flex-end; padding-bottom: 0.9rem; padding-right: 1.2rem; }
+  .rrow { display: flex; align-items: baseline; gap: 0.35rem; white-space: nowrap; }
+  .rrow .rate-val { min-width: 5ch; text-align: right; font-size: 1.15rem; font-weight: 700; color: var(--num); font-variant-numeric: tabular-nums; line-height: 1; transition: color 0.4s; }
+  .rrow .rate-lbl { font-family: var(--sans); font-size: 0.55rem; color: var(--ink); letter-spacing: 0.08em; text-transform: uppercase; min-width: 6ch; }
+
+  /* Stats row */
+  .stats-row { display: flex; align-items: flex-start; gap: 1.4rem; margin-top: 0.7rem; width: 100%; justify-content: center; flex-wrap: nowrap; white-space: nowrap; }
+  .stat { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; }
+  .stat-val { font-size: 1.15rem; font-weight: 600; color: var(--num); font-variant-numeric: tabular-nums; line-height: 1.2; height: 1.4rem; display: flex; align-items: center; }
+  .kcal-eq { display: flex; align-items: center; gap: 0.5rem; height: 1.4rem; font-variant-numeric: tabular-nums; }
+  .kcal-eq .v { font-size: 1.15rem; font-weight: 700; }
+  .kcal-eq .op { font-size: 0.8rem; color: var(--ink); }
+  .stat-lbl { font-family: var(--sans); font-size: 0.6rem; color: var(--ink); letter-spacing: 0.07em; text-transform: uppercase; }
+  .stat-note { font-family: var(--sans); font-size: 0.55rem; color: var(--ink); letter-spacing: 0.04em; }
+
+  /* Chart */
+  .chart-wrap {
+    width: 100%; height: 33%; flex: 0 0 auto; position: relative;
+    border-top: 1.5px solid var(--line); border-bottom: 1.5px solid var(--line);
+    overflow: hidden; background: var(--panel); box-shadow: inset 0 1px 4px rgba(0,0,0,0.04);
+  }
+  canvas#spark { width: 100%; height: 100%; display: block; }
+
+  /* Buttons */
+  .btn { padding: 0.48rem 1rem; border-radius: 12px; border: none; font-size: 0.95rem; font-weight: 600; cursor: pointer; letter-spacing: 0.04em; font-family: var(--sans); color: #fff; }
+  .btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .btn:disabled { opacity: 0.45; cursor: default; }
+  .btn-connect { background: var(--green); }
+  .btn-interval { background: var(--blue); }
+  .btn-reset { background: var(--grey); }
+  .btn-reset.arm { background: var(--red); }
+  .btn-stop { background: var(--grey); min-width: 3.4rem; }
+  .btn-stop.live { background: var(--red); }
+  .btn-stop.arm { background: #b3122f; }
+  .btn-sm { padding: 0.28rem 0.6rem; font-size: 0.8rem; border-radius: 8px; }
+  .ctl-row { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 0 0.8rem; gap: 0.5rem; }
+  .grp { display: flex; gap: 0.45rem; align-items: center; }
+  .ctl-row .grp { gap: 0.35rem; }
+  .ctl-row .btn { padding-left: 0.42rem; padding-right: 0.42rem; }
+  .iv-time { font-family: var(--mono); font-weight: 700; font-size: 0.95rem; color: var(--grey); min-width: 5ch; text-align: center; font-variant-numeric: tabular-nums; }
+  .iv-time.on { color: var(--num); }
+
+  /* Time-in-zone table */
+  #zoneTable { width: 100%; max-width: 640px; padding: 0.1rem 0.6rem; display: flex; flex-direction: column; }
+  #zoneRows { display: flex; flex-direction: column; gap: 0.18rem; }
+  .zrow { display: flex; align-items: center; gap: 0.35rem; font-size: 0.92rem; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .zrow .zl { width: 2.4rem; font-weight: 700; flex-shrink: 0; }
+  .zrow .zp { width: 4rem; color: var(--ink); flex-shrink: 0; }
+  .zrow .zr { width: 3.9rem; color: var(--ink); flex-shrink: 0; }
+  .zrow .zb { flex: 1 1 2.5rem; min-width: 2.5rem; height: 6px; background: var(--track); border-radius: 3px; overflow: hidden; }
+  .zrow .zb div { height: 100%; transition: width 0.4s; }
+  .zrow .zt { width: 3.3rem; text-align: right; color: var(--num); font-weight: 600; flex-shrink: 0; }
+  .zrow .zk { width: 5rem; text-align: right; color: var(--orange); font-size: 0.78rem; flex-shrink: 0; }
+
+  /* Settings row */
+  .controls { display: flex; align-items: flex-start; justify-content: space-evenly; gap: 0.2rem; width: 100%; max-width: 32rem; white-space: nowrap; }
+  .ctl { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; }
+  .ctl-lbl { font-family: var(--sans); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink); }
+  .ctl-input {
+    font-family: var(--mono); font-weight: 600; border: none; border-bottom: 1.5px solid var(--line);
+    color: var(--num); outline: none; background: transparent; font-variant-numeric: tabular-nums;
+    font-size: 0.95rem; height: 1.8rem; line-height: 1.8rem; padding: 0;
+  }
+  .ctl-input.need { border-bottom-color: var(--red); }
+  .ctl-input:focus-visible { border-bottom-color: var(--blue); }
+  .ctl-plain { -webkit-appearance: none; appearance: none; text-align: center; text-align-last: center; }
+  .ctl-input::-webkit-inner-spin-button, .ctl-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .ctl-input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+  .unit-txt { font-size: 0.85rem; color: var(--ink); }
+
+  .set-note { font-family: var(--sans); font-size: 0.8rem; line-height: 1; color: var(--red); text-align: center; white-space: nowrap; }
+
+  /* Footer rows */
+  .status { font-family: var(--sans); font-size: 0.85rem; color: var(--ink); display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; width: 100%; padding: 0 0.8rem 0.3rem; white-space: nowrap; }
+  #statusText { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #discBtn { position: relative; margin: -0.4rem 0; min-width: 5.6rem; }   /* the negative margin keeps the row as low as its text */
+  #discBtn::after { content: ''; position: absolute; inset: -0.5rem -0.4rem; }   /* easier to hit than it is tall */
+  #battWrap { display: flex; align-items: center; gap: 0.35rem; font-family: var(--mono); font-weight: 600; }
+  .foot { width: 100%; display: flex; justify-content: space-between; gap: 0.6rem; padding: 0 0.8rem 0.3rem; font-size: 0.5rem; color: var(--ink); letter-spacing: 0.04em; white-space: nowrap; }
+  .foot .note { font-family: var(--sans); min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* gives way to the version */
+  .foot .ver { flex: none; }
+  .foot .ver span { font-size: 0.7rem; line-height: 0; }   /* larger, but the line keeps its height */
+  .foot .warn { font-family: var(--sans); color: var(--red); font-weight: 600; }
+
+  .no-bt-msg { font-family: var(--sans); font-size: 0.8rem; color: #b45309; text-align: center; padding: 0.5rem 1rem; background: #fffbeb; border-radius: 8px; border: 1px solid #fde68a; line-height: 1.5; margin: 0 1rem; }
+
+  /* Sessions panel (overlay) */
+  .sess { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; flex-direction: column; gap: 0.6rem; padding: 0.8rem; font-family: var(--sans); }
+  .sess-head { display: flex; justify-content: space-between; align-items: center; font-size: 1.1rem; font-weight: 700; }
+  .sess-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.4rem; }
+  .srow { display: grid; grid-template-columns: auto 1fr auto auto; gap: 0.5rem; align-items: center; padding: 0.45rem 0.5rem; border: 1px solid var(--line); border-radius: 10px; }
+  .srow.cur { border-color: var(--blue); }
+  .srow input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--blue); }
+  .srow .sname { font-weight: 600; font-size: 0.9rem; }
+  .srow .badge { font-size: 0.6rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--blue); margin-left: 0.4rem; }
+  .srow .sstats { font-family: var(--mono); font-size: 0.72rem; color: var(--num); font-variant-numeric: tabular-nums; margin-top: 0.15rem; }
+  .sess-empty { font-size: 0.9rem; color: var(--num); padding: 1rem 0.2rem; }
+  .sess-foot { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; }
+  .sess-note { font-size: 0.72rem; color: var(--num); }
+  .store-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 60; background: var(--red); color: #fff; font: 600 0.85rem var(--sans); padding: 0.6rem 0.8rem; padding-top: calc(0.6rem + env(safe-area-inset-top, 0px)); text-align: center; }
+  .sess-info { font-size: 0.72rem; color: var(--num); line-height: 1.4; }
+  .sess-info .late { color: var(--red); font-weight: 600; }
+  .imp { display: flex; flex-direction: column; gap: 0.4rem; }
+  .imp textarea { width: 100%; font: 0.72rem var(--mono); border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem; resize: vertical; }
+  .imp input[type=file] { font-size: 0.72rem; max-width: 12rem; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+<div class="store-bar" id="storeBar" role="alert" hidden></div>
+<div class="card">
+
+  <div class="bpm-display">
+    <div class="bpm-box">
+      <div class="bpm-value" id="bpmVal" hidden>---</div>
+      <div class="bpm-tag" id="bpmTag" hidden>BPM</div>
+      <button class="btn btn-connect btn-big" id="bigConnect" type="button">Connect<br>HRM Device</button>
+    </div>
+    <div class="bpm-right">
+      <div class="rrow"><span class="rate-val" id="pctVal">--</span><span class="rate-lbl">% max</span></div>
+      <div class="rrow"><span class="rate-val" id="rateVal" style="color:var(--orange);">--</span><span class="rate-lbl">kcal/hr</span></div>
+      <div class="rrow"><span class="rate-val" id="avgVal">--</span><span class="rate-lbl">avg</span></div>
+      <div class="rrow"><span class="rate-val" id="maxVal">--</span><span class="rate-lbl">max</span></div>
+      <div class="rrow"><span class="rate-val" id="veloVal">--</span><span class="rate-lbl">30/300s</span></div>
+    </div>
+  </div>
+
+  <div class="stats-row">
+    <div class="stat"><div class="stat-val" id="elapsedVal">0:00:00.0</div><div class="stat-lbl">Elapsed</div></div>
+    <div class="stat">
+      <div class="kcal-eq">
+        <span class="v" id="baseCalVal" style="color:var(--grey);">0</span>
+        <span class="op">+</span>
+        <span class="v" id="calVal" style="color:var(--orange);">0</span>
+        <span class="op">=</span>
+        <span class="v" id="totalCalVal" style="color:var(--num);">0</span>
+      </div>
+      <div class="stat-lbl">Base + Workout = kcal</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val" id="maxHrVal" style="color:var(--red);">--</div>
+      <div class="stat-lbl">Calc Max</div>
+      <div id="ageNote" class="stat-note">220 − age</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val" id="mafHrVal" style="color:var(--teal);">--</div>
+      <div class="stat-lbl">MAF</div>
+      <div id="mafNote" class="stat-note">180 − age</div>
+    </div>
+  </div>
+
+  <div class="chart-wrap"><canvas id="spark"></canvas></div>
+
+  <div class="ctl-row">
+    <div class="grp">
+      <button class="btn btn-reset btn-sm" id="resetBtn" type="button">Reset</button>
+      <button class="btn btn-reset btn-sm" id="endBtn" type="button" disabled>End</button>
+      <button class="btn btn-reset btn-sm" id="sessBtn" type="button">Sessions</button>
+    </div>
+    <div class="grp">
+      <button class="btn btn-interval btn-sm" id="intervalBtn" type="button">Interval</button>
+      <button class="btn btn-interval btn-sm" id="auto8Btn" type="button">8m</button>
+      <span class="iv-time" id="ivTime">00:00</span>
+      <button class="btn btn-stop btn-sm" id="stopBtn" type="button" disabled>Stop</button>
+    </div>
+  </div>
+
+  <div id="zoneTable"><div id="zoneRows"></div></div>
+
+  <div class="set-note" id="setNote" hidden></div>
+  <div class="controls">
+    <div class="ctl">
+      <input id="bdayInput" type="date" autocomplete="off" class="ctl-input" style="width:7.9rem;">
+      <span class="ctl-lbl">Birthday</span>
+    </div>
+    <div class="ctl">
+      <select id="sexInput" autocomplete="off" class="ctl-input">
+        <option value="">–</option>
+        <option value="M">M</option>
+        <option value="F">F</option>
+      </select>
+      <span class="ctl-lbl">Sex</span>
+    </div>
+    <div class="ctl">
+      <input id="restHrInput" type="number" min="30" max="110" autocomplete="off" class="ctl-input" style="width:2.3rem;text-align:center;color:var(--sky);">
+      <span class="ctl-lbl">Rest HR</span>
+    </div>
+    <div class="ctl">
+      <select id="heightInput" autocomplete="off" class="ctl-input ctl-plain" style="width:2.9rem;"><option value="">–</option></select>
+      <span class="ctl-lbl">Height</span>
+    </div>
+    <div class="ctl">
+      <div style="display:flex;align-items:baseline;gap:0.2rem;">
+        <input id="weightInput" type="number" min="50" max="500" step="any" autocomplete="off" class="ctl-input" style="width:2.9rem;text-align:right;">
+        <span class="unit-txt">lbs</span>
+        <span id="kgVal" class="unit-txt" style="margin-left:0.2rem;">-- kg</span>
+      </div>
+      <span class="ctl-lbl">Weight</span>
+    </div>
+  </div>
+
+  <div class="status">
+    <span id="statusText">HRM Device: Not Connected</span>
+    <span id="battWrap" hidden>
+      <svg width="26" height="13" viewBox="0 0 26 13" aria-hidden="true"><rect x="0.5" y="0.5" width="22" height="12" rx="2.5" fill="none" stroke="#333"/><rect x="23.5" y="3.5" width="2" height="6" rx="1" fill="#333"/><rect id="battFill" x="2" y="2" width="0" height="9" rx="1.5" fill="#1e8e3e"/></svg>
+      <span id="battPct">--%</span>
+    </span>
+    <button class="btn btn-reset btn-sm" id="discBtn" type="button" hidden>Disconnect</button>
+  </div>
+
+  <div class="foot">
+    <span class="note"><span id="labNote"></span>sessions saved in this browser — use Back up</span>
+    <span class="ver"><span>v2.24</span></span>
+  </div>
+
+  <div class="no-bt-msg" id="noBtMsg" hidden>
+    Web Bluetooth is not available here.<br>
+    Open this page in Chrome or Edge (desktop or Android) from its own address.
+  </div>
+</div>
+
+<div class="sess" id="sessPanel" hidden>
+  <div class="sess-head">
+    <span>Sessions</span>
+    <div class="grp">
+      <button class="btn btn-connect btn-sm" id="sessBackup" type="button">Back up</button>
+      <button class="btn btn-interval btn-sm" id="sessExport" type="button">Copy all</button>
+      <button class="btn btn-interval btn-sm" id="sessImport" type="button">Import</button>
+      <button class="btn btn-reset btn-sm" id="sessClose" type="button">Close</button>
+    </div>
+  </div>
+  <div class="imp" id="impBox" hidden>
+    <div class="sess-note" id="impNote"></div>
+    <textarea id="impText" rows="5" spellcheck="false" autocomplete="off" placeholder="Paste the text from Copy all here"></textarea>
+    <div class="grp">
+      <input type="file" id="impFile" accept=".json,.txt,application/json,text/plain">
+      <button class="btn btn-interval btn-sm" id="impGo" type="button">Import</button>
+      <button class="btn btn-reset btn-sm" id="impCancel" type="button">Cancel</button>
+    </div>
+  </div>
+  <div class="sess-info" id="sessInfo"></div>
+  <div class="sess-list" id="sessList"></div>
+  <div class="sess-foot">
+    <span class="sess-note" id="sessNote">Tick two or more sessions to join them into one.</span>
+    <button class="btn btn-interval btn-sm" id="sessJoin" type="button" disabled>Join selected</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- Settings ----------
+  // Nothing personal is in this file. Birthday, sex, resting HR, height and weight are typed into the boxes on the page, the
+  // lab results come in with Sessions → Import, and all of it is kept only in this browser (see "Settings kept in this
+  // browser"). null = not filled in: what depends on it shows "--".
+  let MAX_HR = null;         // Calc Max = 220 − age
+  let MAF_HR = null;         // MAF = 180 − age
+  const MAF_BAND = 6;
+  let weightKg = null;
+  let REST_HR = null;
+  let LAB = null;            // treadmill test: { name, pts: four [bpm, kcal/h] points, slope, vo2max, peak }
+  const kcalKnown = () => weightKg != null && REST_HR != null && LAB != null;
+  const WINDOW_SEC    = 5400;             // 90-minute chart window; grows to fit a longer session
+  const MAX_GAP_SEC   = 1800;             // gap over 30 min = a break: not interpolated, not counted
+  const NEW_SESSION_MS = 4 * 3600 * 1000; // connecting more than 4 h after the last reading starts a new session
+  const Y_AXIS_WIDTH = 42, X_AXIS_HEIGHT = 22, RIGHT_PAD = 34;
+  const MONO = "'Roboto Mono','Cascadia Mono','SF Mono',Menlo,Consolas,monospace";
+  const SANS = "'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+  const C = { red: '#e8294a', blue: '#1a73e8', teal: '#14b8a6', orange: '#f97316', sky: '#3b82f6', lime: '#22c55e', amber: '#f59e0b' };
+
+  // ---------- Calorie model ----------
+  // Between the lab's points: piecewise-linear (metabolic cart). Below the first point: %HRR = %VO2R (Swain & Leutholtz)
+  // using the lab's VO2max and peak HR and the resting HR field, scaled so it meets the first point exactly.
+  // Above the last point: extrapolated at the lab's overall slope.
+  const KCAL_PER_L = 4.9;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const baseKcalHr = () => (3.5 * weightKg) / 200 * 60;              // MET 1
+  function hrrKcalHr(bpm) {
+    const frac = clamp((bpm - REST_HR) / (LAB.peak - REST_HR), 0, 1);
+    return (3.5 + (LAB.vo2max - 3.5) * frac) * weightKg / 1000 * KCAL_PER_L * 60;
+  }
+  function kcalHrModel(bpm) {
+    const base = baseKcalHr(), pts = LAB.pts;
+    if (bpm <= REST_HR) return base;
+    if (bpm < pts[0][0]) return Math.max(base, hrrKcalHr(bpm) * (pts[0][1] / hrrKcalHr(pts[0][0])));
+    for (let i = 1; i < pts.length; i++) {
+      const [h0, k0] = pts[i - 1], [h1, k1] = pts[i];
+      if (bpm <= h1) return k0 + (k1 - k0) * (bpm - h0) / (h1 - h0);
+    }
+    const [hL, kL] = pts[pts.length - 1];
+    return kL + LAB.slope * (bpm - hL);
+  }
+  const kcalHr = (bpm) => Math.round(kcalHrModel(bpm));
+
+  // ---------- Zones (limits: the heart rates of the lab's points; % shown against Calc Max) ----------
+  let zones = [];
+  function buildZones() {
+    const edges = LAB ? [0, ...LAB.pts.map(p => p[0])] : [];
+    const names = ['Warm Up', 'Fat Burn', 'Endurance', 'Vigorous', 'Maximal'];
+    const colors = [C.sky, C.lime, C.amber, C.orange, C.red];
+    const pct = (hr) => MAX_HR == null ? null : Math.round(hr / MAX_HR * 100);
+    zones = names.map((name, i) => {
+      const min = edges[i], max = i < 4 ? edges[i + 1] : 999;
+      return { num: i + 1, name, color: colors[i], min, max, pctLo: i === 0 ? 0 : pct(min), pctHi: i < 4 ? pct(max) : 100 };
+    });
+  }
+  const NO_ZONE = { num: 0, color: C.red };      // while there are no lab results
+  const getZone = (bpm) => !LAB ? NO_ZONE : zones.find(z => bpm >= z.min && bpm < z.max) || zones[0];
+
+  // ---------- Session state ----------
+  // Only the measured beats and the interval marks are stored. Everything shown is derived by
+  // replaying that stream through the same code that handles live readings.
+  let currentId = null, currentName = null;
+  let ended = false;                // the session on the screen was finished with End: the next readings start a new one
+  let history = [];                 // { t, bpm, est? } — measured plus interpolated points
+  let intervals = [], activeInterval = null;
+  let minBpm, maxBpm, sumBpm, countBpm, totalCalories, baselineCalories, lastCalTime;
+  let zoneSeconds, mafSeconds, lastZoneTime, recordedMs, lastT;
+  let device = null, server = null, hrChar = null, connected = false, deviceLabel = 'HRM Device: Not Connected';
+  let wakeLock = null, videoEl = null, battTimer = null, dirty = false;
+  function resetDerived() {
+    minBpm = Infinity; maxBpm = -Infinity; sumBpm = 0; countBpm = 0;
+    totalCalories = 0; baselineCalories = 0; lastCalTime = null;
+    zoneSeconds = [0, 0, 0, 0, 0]; mafSeconds = 0; lastZoneTime = null; recordedMs = 0; lastT = null;
+  }
+  function clearState() { resetDerived(); history = []; intervals = []; activeInterval = null; }
+
+  // ---------- Storage: one record per session + a small index ----------
+  // Kept in memory (reads are synchronous) and written through to IndexedDB, which has far more room
+  // than localStorage's ~5 MB. Data an older version left in localStorage is moved over on first load.
+  // If IndexedDB can't be opened, localStorage is used as before. Any failed write shows a red bar.
+  const IDX_KEY = 'hrm_idx_v3', S_PRE = 'hrm_s_', META_KEY = 'hrm_meta';
+  const GONE_PRE = 'hrm_gone_';     // + id of a deleted session: how many readings it had
+  const store = { map: new Map(), db: null, failed: false, lost: new Set() };   // lost: what could not be written, tried again every 5 s
+  function storeWarn(msg) {
+    store.failed = true; dirty = true;
+    $('storeBar').textContent = msg; $('storeBar').hidden = false;
+  }
+  function storeOk() { if (store.failed && !store.lost.size) { store.failed = false; $('storeBar').hidden = true; } }
+  const FULL_MSG = 'Not saving: storage is full or blocked. Tap Sessions → Back up now, then delete old sessions.';
+  function lsGet(k) { const v = store.map.get(k); return v == null ? null : v; }
+  function lsSet(k, v) {
+    store.map.set(k, v);
+    if (store.db) {
+      try {
+        const tx = store.db.transaction('kv', 'readwrite'), st = tx.objectStore('kv');
+        if (k.startsWith(S_PRE) && !(connected && k === S_PRE + currentId)) putIfNewest(st, k, v); else st.put(v, k);
+        let failed = false;
+        tx.oncomplete = () => { if (!failed) { store.lost.delete(k); storeOk(); } };
+        tx.onerror = tx.onabort = (e) => { if (e && e.preventDefault) e.preventDefault(); failed = true; store.lost.add(k); storeWarn(FULL_MSG); };
+        return true;
+      } catch (_) { storeWarn(FULL_MSG); return false; }
+    }
+    try { localStorage.setItem(k, v); storeOk(); return true; } catch (_) { storeWarn(FULL_MSG); return false; }
+  }
+  // A tab opened earlier can hold an older copy of a session. So unless this tab is recording, its copy replaces the stored
+  // one only if it has at least as many readings (or more, if this tab has changed nothing), and it does not bring back a
+  // session that was deleted meanwhile.
+  const readingsIn = (text) => { try { return JSON.parse(text).r.length / 2; } catch (_) { return 0; } };
+  function putIfNewest(st, k, v, unchanged) {
+    const n = readingsIn(v), stored = st.get(k), gone = st.get(GONE_PRE + k.slice(S_PRE.length));
+    gone.onsuccess = () => {                              // "stored" has arrived by now, too
+      const has = readingsIn(stored.result);
+      if (has > n) {                                      // another tab recorded more: take its copy over
+        store.map.set(k, stored.result);
+        if (k === S_PRE + currentId && !connected) { try { loadSessionById(currentId, ended); } catch (_) { } }
+      } else if (!(unchanged && has === n) && (gone.result == null || n > Number(gone.result))) st.put(v, k);
+    };
+  }
+  function lsDel(k) {
+    store.map.delete(k); store.lost.delete(k);
+    if (store.db) { try { store.db.transaction('kv', 'readwrite').objectStore('kv').delete(k); } catch (_) { } }
+    else { try { localStorage.removeItem(k); } catch (_) { } }
+  }
+  function retryLost() { for (const k of [...store.lost]) { const v = lsGet(k); if (v == null) store.lost.delete(k); else lsSet(k, v); } }
+  function lsKeys() { const out = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('hrm_')) out.push(k); } } catch (_) { } return out; }
+  function useLocalStorage() {
+    store.db = null;
+    for (const k of lsKeys()) { try { store.map.set(k, localStorage.getItem(k)); } catch (_) { } }
+  }
+  function openStore() {
+    return new Promise((done) => {
+      let req;
+      try { req = indexedDB.open('hrm', 1); } catch (_) { useLocalStorage(); return done(); }
+      req.onupgradeneeded = () => req.result.createObjectStore('kv');
+      req.onerror = req.onblocked = () => { useLocalStorage(); done(); };
+      req.onsuccess = () => {
+        const db = req.result;
+        try {
+          const tx = db.transaction('kv', 'readonly'), st = tx.objectStore('kv');
+          const kr = st.getAllKeys(), vr = st.getAll();
+          tx.oncomplete = () => { kr.result.forEach((k, i) => store.map.set(k, vr.result[i])); store.db = db; migrateFromLocalStorage().then(done); };
+          tx.onerror = () => { useLocalStorage(); done(); };
+        } catch (_) { useLocalStorage(); done(); }
+      };
+    });
+  }
+  // Copy anything an older version left in localStorage into IndexedDB, merging the session lists,
+  // and clear it from localStorage only once IndexedDB has confirmed the write.
+  function migrateFromLocalStorage() {
+    const keys = lsKeys();
+    if (!keys.length) return Promise.resolve();
+    const puts = [];
+    for (const k of keys) {
+      let v = null; try { v = localStorage.getItem(k); } catch (_) { }
+      if (v == null) continue;
+      if (k === IDX_KEY && store.map.has(IDX_KEY)) {
+        let a = null, b = null;
+        try { a = JSON.parse(store.map.get(IDX_KEY)); b = JSON.parse(v); } catch (_) { }
+        if (a && b && Array.isArray(a.sessions) && Array.isArray(b.sessions)) {
+          const ids = new Set(a.sessions.map(s => s.id));
+          for (const s of b.sessions) if (!ids.has(s.id)) a.sessions.push(s);
+          if (a.current == null) a.current = b.current;
+          v = JSON.stringify(a);
+        }
+      } else if (store.map.has(k)) continue;
+      store.map.set(k, v); puts.push([k, v]);
+    }
+    if (!puts.length) { keys.forEach(k => { try { localStorage.removeItem(k); } catch (_) { } }); return Promise.resolve(); }
+    return new Promise((done) => {
+      try {
+        const tx = store.db.transaction('kv', 'readwrite'), st = tx.objectStore('kv');
+        for (const [k, v] of puts) st.put(v, k);
+        tx.oncomplete = () => { keys.forEach(k => { try { localStorage.removeItem(k); } catch (_) { } }); done(); };
+        tx.onerror = tx.onabort = (e) => { if (e && e.preventDefault) e.preventDefault(); done(); };   // left in localStorage; retried next load
+      } catch (_) { done(); }
+    });
+  }
+  function loadMeta() { try { return JSON.parse(lsGet(META_KEY) || 'null') || {}; } catch (_) { return {}; } }
+  function loadIndex() {
+    try { const i = JSON.parse(lsGet(IDX_KEY) || 'null'); if (i && Array.isArray(i.sessions)) return i; } catch (_) { }
+    return { v: 3, current: null, sessions: [] };
+  }
+  const saveIndex = (idx) => lsSet(IDX_KEY, JSON.stringify(idx));
+  // readings → [dt, bpm, dt, bpm, …] with dt in ms from the previous measured reading
+  function encode(hist) {
+    const r = []; let prev = null, t0 = null;
+    for (const p of hist) { if (p.est) continue; if (t0 == null) { t0 = p.t; r.push(0, p.bpm); } else r.push(p.t - prev, p.bpm); prev = p.t; }
+    return { t0, r };
+  }
+  function decode(t0, r) { const out = []; let t = t0; for (let i = 0; i < r.length; i += 2) { t += r[i]; out.push({ t, bpm: r[i + 1] }); } return out; }
+  const storedIntervals = () => intervals.map(iv => ({ num: iv.num, startT: iv.startT, endT: iv.endT, startBpm: iv.startBpm, endBpm: iv.endBpm, autoEndT: iv.autoEndT ?? null }));
+  const fmtDate = (ms) => new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const newId = () => 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+
+  function saveSession() {
+    if (!currentId || !history.length) return;
+    const { t0, r } = encode(history);
+    if (!lsSet(S_PRE + currentId, JSON.stringify({ id: currentId, name: currentName, t0, r, intervals: storedIntervals() }))) return;
+    const idx = loadIndex(), n = r.length / 2;
+    const i = idx.sessions.findIndex(s => s.id === currentId), old = idx.sessions[i];
+    // calorie settings blank: keep the total saved earlier, as long as no readings were added since
+    const kcal = kcalKnown() ? Math.round(totalCalories) : old && old.n === n ? old.kcal : null;
+    const meta = { id: currentId, name: currentName, start: t0, end: lastT, n, dur: recordedMs,
+                   avg: countBpm ? Math.round(sumBpm / countBpm) : 0, kcal, nInt: intervals.length };
+    if (i >= 0) idx.sessions[i] = meta; else idx.sessions.push(meta);
+    idx.current = currentId; idx.ended = ended;
+    if (saveIndex(idx)) dirty = false;
+  }
+  function setCurrentInIndex(id) { const idx = loadIndex(); idx.current = id; idx.ended = ended; saveIndex(idx); }
+  function loadSessionById(id, isEnded) {
+    let rec = null;
+    try { rec = JSON.parse(lsGet(S_PRE + id) || 'null'); } catch (_) { }
+    if (!rec || !Array.isArray(rec.r) || typeof rec.t0 !== 'number') return false;
+    currentId = id; currentName = rec.name || fmtDate(rec.t0); ended = !!isEnded;
+    replay(decode(rec.t0, rec.r), Array.isArray(rec.intervals) ? rec.intervals : []);
+    return true;
+  }
+  // List again every stored session that is missing from the list: a tab opened earlier has an older list, and saving it
+  // drops newer sessions from the list, though not their readings. A deleted session stays deleted, even if such a tab
+  // stored it once more, unless it has recorded more readings since.
+  // Also bring lines up to date that are older than the stored readings (again from such a tab), and work out the calories of
+  // sessions that were recorded before the settings were filled in.
+  function repairList() {
+    const idx = loadIndex(), lines = idx.sessions.length;
+    idx.sessions = idx.sessions.filter(s => store.map.has(S_PRE + s.id) || lsGet(GONE_PRE + s.id) == null);
+    if (idx.sessions.length < lines) saveIndex(idx);          // lines of deleted sessions, put back by such a tab
+    const listed = new Map(idx.sessions.map(s => [s.id, s]));
+    const todo = [...store.map.keys()].filter(k => k.startsWith(S_PRE)).map(k => k.slice(S_PRE.length)).filter((id) => {
+      const s = listed.get(id), n = readingsIn(lsGet(S_PRE + id)), gone = lsGet(GONE_PRE + id);
+      return s ? s.n < n || (s.kcal == null && kcalKnown()) : gone == null || n > Number(gone);
+    });
+    if (!todo.length) return;
+    for (const id of todo) { try { if (loadSessionById(id)) saveSession(); } catch (_) { } }   // a damaged record stays as it is
+    noSession(); ended = !!idx.ended; setCurrentInIndex(idx.current);
+  }
+  // Show the session that was open last: at the start, and again when another tab has changed something
+  function showStored() {
+    repairList();
+    const idx = loadIndex(); let shown = false;
+    try { shown = !!idx.current && loadSessionById(idx.current, idx.ended); } catch (_) { }
+    if (!shown) { noSession(); if (idx.current) setCurrentInIndex(null); }
+  }
+  // Another tab may have recorded, ended, imported or deleted something since this one read the database. If so, read everything
+  // again, as if the page had just been opened. Done when this tab comes back into view and before it starts recording.
+  function refreshIfChanged() {
+    return new Promise((done) => {
+      const k = currentId && S_PRE + currentId, rec = k && lsGet(k), mine = lsGet(IDX_KEY);
+      // busy: recording, something not stored yet, or something saved here since this check began
+      const busy = () => connected || dirty || store.lost.size || !store.db || lsGet(IDX_KEY) !== mine || (k && lsGet(k) !== rec);
+      if (busy()) return done();
+      try {
+        const tx = store.db.transaction('kv', 'readonly'), st = tx.objectStore('kv');
+        const open = k && st.get(k), list = st.get(IDX_KEY);
+        tx.oncomplete = tx.onabort = () => done();
+        list.onsuccess = () => {
+          if (busy()) return;
+          if ((list.result ?? null) === mine && (!k || (open.result ?? null) === rec)) {
+            if (settingsKept && settingsStored() !== settingsText) { loadSettings(); recalculate(); }
+            return;
+          }
+          const keys = st.getAllKeys(), values = st.getAll();
+          values.onsuccess = () => {
+            if (busy()) return;
+            const before = store.map;
+            store.map = new Map(keys.result.map((k, i) => [k, values.result[i]]));
+            for (const [k, v] of before) {                           // a tab with an older version may have stored a shorter copy
+              const now = lsGet(k);
+              if (k.startsWith(S_PRE) && now != null && now !== v && readingsIn(v) > readingsIn(now)) lsSet(k, v);
+            }
+            if (settingsKept) loadSettings();
+            showStored(); dirty = false;
+            refreshPanel();
+          };
+        };
+      } catch (_) { done(); }
+    });
+  }
+  function replay(measured, ivs) {
+    clearState();
+    intervals = ivs.map(iv => ({ num: iv.num, startT: iv.startT, endT: iv.endT ?? null, startBpm: iv.startBpm ?? 0, endBpm: iv.endBpm ?? null,
+                                 autoEndT: iv.autoEndT ?? null, sum: 0, count: 0, avg: 0, max: 0, hrr: null, hrrDone: false }));
+    for (const p of measured) feed(p.bpm, p.t);
+    activeInterval = intervals.find(iv => iv.endT == null) || null;
+    syncIntervalButtons();
+    refreshAll();
+  }
+  function startNewSession() {
+    clearState();
+    currentId = newId(); currentName = fmtDate(Date.now()); ended = false;
+    syncIntervalButtons();
+  }
+  // A session finished with End, or not continued for 4 h, is over: what comes next starts a new one
+  function closeIfOver() { if (history.length && (ended || (!connected && Date.now() - lastT > NEW_SESSION_MS))) archiveCurrent(); }
+  function openIfNone() { closeIfOver(); if (!currentId) startNewSession(); }
+  // Close the session being recorded (it stays in the list) and clear the screen
+  function archiveCurrent() {
+    finishInterval(); saveSession();
+    noSession();
+    setCurrentInIndex(null);
+  }
+  function noSession() { currentId = null; currentName = null; ended = false; clearState(); syncIntervalButtons(); clearLive(); refreshAll(); }
+  function finishInterval() {
+    if (activeInterval && lastT != null) closeInterval(activeInterval, Math.max(lastT, activeInterval.startT), history[history.length - 1].bpm);
+  }
+  // End: finish the session and disconnect the strap. The result stays on the screen; the next connection starts a new session
+  // (opening this one again in the Sessions list takes the End back).
+  async function endSession() {
+    if (!history.length || ended) return;
+    flushPackets(); finishInterval();
+    ended = true; saveSession(); refreshAll();
+    if (connected) await disconnect();
+    await allStored();
+    if (!store.failed) say('Session saved. Connect starts a new one.', 6000);
+  }
+
+  // ---------- Reset, End and Disconnect: a second tap within 3 s confirms (the viewer shows no confirm dialogs) ----------
+  let disarm = null;                  // set while one of them waits for its second tap
+  function confirmTap(id, hint, act) {
+    const b = $(id), label = b.textContent;
+    b.addEventListener('click', () => {
+      const second = b.classList.contains('arm');
+      if (disarm) disarm();
+      if (second) { act(); return; }
+      b.textContent = 'Sure?'; b.classList.add('arm'); say('Tap again: ' + hint, 3000);
+      const timer = setTimeout(() => disarm(), 3000);
+      disarm = () => { clearTimeout(timer); disarm = null; b.textContent = label; b.classList.remove('arm'); say(''); };
+    });
+  }
+  // The device row shows the strap, or for a moment a short message
+  let sayTimer = null;
+  function say(msg, ms) { clearTimeout(sayTimer); $('statusText').textContent = msg || deviceLabel; if (msg) sayTimer = setTimeout(say, ms, ''); }
+  function setDeviceLabel(text) { deviceLabel = text; say(''); }
+
+  // ---------- Sessions panel ----------
+  const selected = new Set();
+  function sessionsSorted() { return loadIndex().sessions.slice().sort((a, b) => b.start - a.start); }
+  function renderSessions() {
+    renderInfo();
+    const list = sessionsSorted(), isCur = (s) => s.id === currentId && !ended; selected.clear(); updateJoinBtn();
+    if (!list.length) { $('sessList').innerHTML = '<div class="sess-empty">No saved sessions yet. One is created automatically when the first heart-rate reading arrives.</div>'; return; }
+    $('sessList').innerHTML = list.map(s => `
+      <div class="srow${isCur(s) ? ' cur' : ''}" data-id="${esc(s.id)}">
+        <input type="checkbox" data-sel aria-label="Select session">
+        <div>
+          <div class="sname">${esc(s.name)}${isCur(s) ? '<span class="badge">current</span>' : ''}</div>
+          <div class="sstats">${fmtElapsed(s.dur || 0).slice(0, -2)} · avg ${s.avg || '--'} · ${s.kcal ?? '--'} kcal · ${s.nInt || 0} int</div>
+        </div>
+        <button class="btn btn-interval btn-sm" data-open type="button"${isCur(s) || connected ? ' disabled' : ''}>Open</button>
+        <button class="btn btn-reset btn-sm" data-del type="button">Delete</button>
+      </div>`).join('');
+  }
+  function updateJoinBtn() {
+    $('sessJoin').disabled = selected.size < 2 || connected;   // the readings coming in would go into the other session
+    $('sessNote').textContent = connected ? 'Recording. Tap Disconnect or End to open others.' : selected.size < 2 ? 'Tick two or more sessions to join them into one.' : `Join ${selected.size} sessions into a new one (the originals are kept).`;
+  }
+  function openPanel() { renderSessions(); $('sessPanel').hidden = false; }
+  function refreshPanel() { if (!$('sessPanel').hidden) renderSessions(); }
+  function closePanel() { hideBox(); $('sessPanel').hidden = true; }
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // ---------- Copy all / Import: move sessions between copies of the app (each address has its own storage) ----------
+  function exportAll() {
+    if (currentId && history.length) saveSession();
+    const idx = loadIndex(), records = {};
+    for (const s of idx.sessions) { try { const rec = JSON.parse(lsGet(S_PRE + s.id) || 'null'); if (rec && Array.isArray(rec.r)) records[s.id] = rec; } catch (_) { } }
+    const index = idx.sessions.filter(s => records[s.id]);
+    return { text: JSON.stringify({ kind: 'hrm-sessions', v: 3, exported: Date.now(), settings: { ...settings, lab: LAB }, index, records }), n: index.length };
+  }
+  function showBox(mode, text, note) {
+    const box = $('impBox'), ta = $('impText');
+    box.hidden = false; box.dataset.mode = mode;
+    ta.value = text; ta.readOnly = mode === 'export';
+    $('impNote').textContent = note;
+    $('impGo').hidden = $('impFile').hidden = mode === 'export';
+    $('impFile').value = '';
+    ta.focus(); if (mode === 'export') ta.select();
+  }
+  function hideBox() { $('impBox').hidden = true; $('impBox').dataset.mode = ''; $('impText').value = ''; }
+  function onExport() {
+    const { text, n } = exportAll();
+    if (!n) { $('sessNote').textContent = 'No sessions to copy.'; return; }
+    const size = `${n} session${n === 1 ? '' : 's'} and your settings, ${Math.round(text.length / 1024)} KB`;
+    const p = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(text) : Promise.reject();
+    p.then(() => { hideBox(); $('sessNote').textContent = `Copied ${size}. Open the other copy of the app, then Sessions → Import and paste.`; },
+           () => showBox('export', text, `Copying was blocked. Select all of this text and copy it (${size}).`));
+  }
+  function importText(text) {
+    let data = null;
+    try { data = JSON.parse(text); } catch (_) { }
+    if (!data || data.kind !== 'hrm-sessions' || !Array.isArray(data.index) || !data.records || typeof data.records !== 'object')
+      return { ok: false, msg: 'That isn’t session data from Copy all. Paste all of it, from the first { to the last }.' };
+    const filled = importSettings(data.settings, !data.index.length);
+    if (currentId && history.length) saveSession();
+    const idx = loadIndex();
+    idx.sessions = idx.sessions.filter(s => store.map.has(S_PRE + s.id) || !data.records[s.id]);   // listed, but its readings could not be stored
+    const have = new Set(idx.sessions.map(s => s.id));
+    let added = 0, skipped = 0, bad = 0, full = false;
+    for (const meta of data.index) {
+      const id = meta && meta.id, rec = id && data.records[id];
+      if (typeof id !== 'string' || !/^[\w-]{1,40}$/.test(id) || !rec || !Array.isArray(rec.r) || typeof rec.t0 !== 'number') { bad++; continue; }
+      if (have.has(id)) { skipped++; continue; }
+      lsDel(GONE_PRE + id);
+      if (!lsSet(S_PRE + id, JSON.stringify(rec))) { full = true; break; }
+      idx.sessions.push(meta); have.add(id); added++;
+    }
+    saveIndex(idx);
+    const parts = data.index.length || !filled.length ? [`Imported ${added}`] : [];
+    if (skipped) parts.push(`${skipped} already here`);
+    if (bad) parts.push(`${bad} unreadable`);
+    if (filled.length) parts.push(`${parts.length ? 'f' : 'F'}illed in ${filled.join(', ')}`);
+    let msg = parts.join(' · ') + '.';
+    if (full) msg += ' Storage is full: the rest were not imported. Delete some sessions and import again (ones already here are skipped).';
+    return { ok: added > 0 || (!full && !bad), msg };
+  }
+  // Resolves when everything written so far is in the database (writes are done one after the other, in this order)
+  const allStored = () => new Promise((done) => {
+    try { const tx = store.db.transaction('kv', 'readwrite'); tx.oncomplete = tx.onabort = done; tx.objectStore('kv').count(); } catch (_) { done(); }
+  });
+  async function onImportGo() {
+    retryLost();
+    const r = importText($('impText').value.trim());
+    if (!r.ok) { $('impNote').textContent = r.msg; return; }
+    $('impNote').textContent = 'Saving…'; $('impGo').disabled = true;
+    await allStored();
+    if (!connected && !dirty) showStored();                  // works out the calories of sessions recorded before the import
+    if (store.lost.size) r.msg = 'Storage is full: not everything could be saved. Delete old sessions, then import again.';
+    $('impGo').disabled = false; hideBox(); renderSessions(); $('sessNote').textContent = r.msg;
+  }
+  // Back up: a file outside the browser. On Android the share sheet opens (pick Drive, Files, email…);
+  // elsewhere the file downloads. .txt/text/plain because Chrome won't share .json files.
+  function localDate(ms) { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+  function markBackedUp() { const m = loadMeta(); m.lastBackup = Date.now(); lsSet(META_KEY, JSON.stringify(m)); renderInfo(); }
+  function onBackup() {
+    const { text, n } = exportAll();
+    if (!n) { $('sessNote').textContent = 'No sessions to back up.'; return; }
+    const name = `hrm-sessions-${localDate(Date.now())}.txt`;
+    let file = null; try { file = new File([text], name, { type: 'text/plain' }); } catch (_) { }
+    const done = (how) => { markBackedUp(); $('sessNote').textContent = `${how} ${n} sessions and your settings (${Math.round(text.length / 1024)} KB). Restore with Import → choose file.`; };
+    if (file && navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: name }).then(() => done('Backed up'), (e) => {
+        if (e && e.name === 'AbortError') $('sessNote').textContent = 'Backup cancelled.';
+        else downloadFile(text, name) ? done('Downloaded') : showBox('export', text, 'Sharing failed. Select all of this text, copy it and keep it somewhere safe.');
+      });
+      return;
+    }
+    downloadFile(text, name) ? done('Downloaded') : showBox('export', text, 'Downloading is blocked here. Select all of this text, copy it and keep it somewhere safe.');
+  }
+  function downloadFile(text, name) {
+    try {
+      const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+      const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      return true;
+    } catch (_) { return false; }
+  }
+  function renderInfo() {
+    const el = $('sessInfo'), m = loadMeta(), parts = [];
+    parts.push(store.db ? 'Stored in this browser’s database' : 'Stored in this browser’s small storage (database unavailable)');
+    const days = m.lastBackup ? Math.floor((Date.now() - m.lastBackup) / 86400000) : null;
+    const late = days == null || days >= 7;
+    const bk = m.lastBackup ? `Last backup ${fmtDate(m.lastBackup)}${days >= 1 ? ` (${days} day${days === 1 ? '' : 's'} ago)` : ''}` : 'Never backed up';
+    el.innerHTML = esc(parts[0]) + '<span id="sessUse"></span> · <span class="' + (late ? 'late' : '') + '">' + esc(bk) + (late ? ' — tap Back up' : '') + '</span>';
+    try {
+      navigator.storage && navigator.storage.estimate && navigator.storage.estimate().then(e => {
+        const u = $('sessUse'); if (!u || !e || !e.quota) return;
+        const mb = (b) => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(0.1, b / 1e6).toFixed(1) + ' MB';
+        u.textContent = `: ${mb(e.usage || 0)} used of ${mb(e.quota)}`;
+      }).catch(() => { });
+    } catch (_) { }
+  }
+  $('sessBackup').addEventListener('click', onBackup);
+  $('sessExport').addEventListener('click', onExport);
+  $('sessImport').addEventListener('click', () => showBox('import', '', 'Paste the text from Copy all, or choose a backup file.'));
+  $('impCancel').addEventListener('click', hideBox);
+  $('impGo').addEventListener('click', onImportGo);
+  $('impFile').addEventListener('change', async (e) => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    try { $('impText').value = await f.text(); $('impNote').textContent = `Loaded ${f.name}. Tap Import.`; }
+    catch (_) { $('impNote').textContent = 'Could not read that file.'; }
+  });
+  function openSession(id) {
+    if (connected || (id === currentId && !ended)) return;
+    if (currentId && history.length) saveSession();
+    if (loadSessionById(id)) { setCurrentInIndex(id); clearLive(); }
+    closePanel();
+  }
+  function deleteSession(id) {
+    const idx = loadIndex(), s = idx.sessions.find(s => s.id === id);
+    lsDel(S_PRE + id); lsSet(GONE_PRE + id, String((s && s.n) || 0));
+    idx.sessions = idx.sessions.filter(s => s.id !== id);
+    if (idx.current === id) idx.current = null;
+    saveIndex(idx);
+    if (currentId === id) noSession();
+    renderSessions();
+  }
+  function joinSelected() {
+    const ids = sessionsSorted().filter(s => selected.has(s.id)).map(s => s.id).reverse(); // oldest first
+    if (ids.length < 2 || connected) return;
+    if (currentId && history.length) saveSession();
+    const readings = [], ivs = [];
+    for (const id of ids) {
+      let rec = null; try { rec = JSON.parse(lsGet(S_PRE + id) || 'null'); } catch (_) { }
+      if (!rec || !Array.isArray(rec.r)) continue;
+      readings.push(...decode(rec.t0, rec.r));
+      ivs.push(...(rec.intervals || []));
+    }
+    readings.sort((a, b) => a.t - b.t);
+    const merged = []; for (const p of readings) if (!merged.length || p.t > merged[merged.length - 1].t) merged.push(p);
+    ivs.sort((a, b) => a.startT - b.startT); ivs.forEach((iv, i) => { iv.num = i + 1; if (iv.endT == null) iv.endT = iv.autoEndT || iv.startT; });
+    if (!merged.length) return;
+    currentId = newId(); currentName = fmtDate(merged[0].t) + ' (joined)'; ended = false;
+    replay(merged, ivs);
+    saveSession(); clearLive(); closePanel();
+  }
+  $('sessList').addEventListener('click', (e) => {
+    const row = e.target.closest('.srow'); if (!row) return;
+    const id = row.dataset.id;
+    if (e.target.matches('[data-open]')) openSession(id);
+    else if (e.target.matches('[data-del]')) {
+      const b = e.target;
+      if (b.dataset.arm) { deleteSession(id); return; }
+      b.dataset.arm = '1'; b.textContent = 'Sure?'; b.classList.add('arm');
+      setTimeout(() => { delete b.dataset.arm; b.textContent = 'Delete'; b.classList.remove('arm'); }, 3000);
+    }
+  });
+  $('sessList').addEventListener('change', (e) => {
+    if (!e.target.matches('[data-sel]')) return;
+    const id = e.target.closest('.srow').dataset.id;
+    e.target.checked ? selected.add(id) : selected.delete(id);
+    updateJoinBtn();
+  });
+
+  // ---------- Formatting ----------
+  function fmtTime(sec) { const m = Math.floor(sec / 60), s = Math.floor(sec % 60); return `${m}:${String(s).padStart(2, '0')}`; }
+  function fmtElapsed(ms) {
+    const t = Math.max(0, ms), h = Math.floor(t / 3600000), m = Math.floor((t % 3600000) / 60000);
+    const s = Math.floor((t % 60000) / 1000), d = Math.floor((t % 1000) / 100);
+    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${d}`;
+  }
+  const liveElapsedMs = () => recordedMs + (connected && lastT != null ? Math.min(Date.now() - lastT, MAX_GAP_SEC * 1000) : 0);
+
+  // ---------- Zone table ----------
+  function zoneRow(label, color, pctText, rangeText, sec, total, hrLo, hrHi) {
+    const pct = (sec / total) * 100;
+    const kcal = !kcalKnown() || hrLo == null ? '--' : hrHi == null ? `${kcalHr(hrLo)}+` : `${kcalHr(hrLo)}–${kcalHr(hrHi)}`;
+    return `<div class="zrow">
+      <span class="zl" style="color:${color};">${label}</span>
+      <span class="zp">${pctText}</span>
+      <span class="zr">${rangeText}</span>
+      <div class="zb"><div style="width:${pct}%;background:${color};"></div></div>
+      <span class="zt">${sec == null ? '--' : fmtTime(sec)}</span>
+      <span class="zk">${kcal}</span>
+    </div>`;
+  }
+  function renderZoneTable() {
+    const total = zoneSeconds.reduce((a, b) => a + b, 0) || 1;
+    let html = '';
+    zones.forEach((z, i) => {
+      const hiHr = z.max >= 999 ? MAX_HR : z.max;
+      const rangeLabel = !LAB ? '--' : z.max >= 999 ? `${z.min}+` : `${z.min}–${z.max}`;
+      html += zoneRow(`Z${z.num}`, z.color, !LAB || MAX_HR == null ? '--' : `${z.pctLo}–${z.pctHi}%`, rangeLabel, LAB ? zoneSeconds[i] : null, total, z.min, hiHr);
+      if (z.num === 3) {
+        const lo = MAF_HR == null ? null : MAF_HR - MAF_BAND, hi = MAF_HR == null ? null : MAF_HR + MAF_BAND;
+        html += zoneRow('MAF', C.teal, `MAF ±${MAF_BAND}`, lo == null ? '--' : `${lo}–${hi}`, lo == null ? null : mafSeconds, total, lo, hi);
+      }
+    });
+    $('zoneRows').innerHTML = html;
+  }
+
+  // ---------- Screen refresh ----------
+  function refreshAll() {
+    const known = kcalKnown();
+    $('baseCalVal').textContent = known ? Math.round(baselineCalories) : '--';
+    $('calVal').textContent = known ? Math.round(Math.max(0, totalCalories - baselineCalories)) : '--';
+    $('totalCalVal').textContent = known ? Math.round(totalCalories) : '--';
+    $('maxVal').textContent = maxBpm === -Infinity ? '--' : maxBpm;
+    $('avgVal').textContent = countBpm ? Math.round(sumBpm / countBpm) : '--';
+    $('elapsedVal').textContent = fmtElapsed(liveElapsedMs());
+    $('endBtn').disabled = ended || !history.length;
+    renderZoneTable();
+    drawSparkline();
+  }
+  function refreshLive(bpm, now) {
+    const zone = getZone(bpm), pct = MAX_HR == null ? '--' : Math.round((bpm / MAX_HR) * 100);
+    $('bpmVal').textContent = bpm; $('bpmVal').style.color = zone.color; $('bpmTag').style.color = zone.color;
+    $('pctVal').textContent = pct; $('pctVal').style.color = zone.color;
+    $('rateVal').textContent = kcalKnown() ? kcalHr(bpm) : '--';
+    // 30 s vs 300 s velocity: mean of the last 30 s minus mean of the last (up to) 300 s
+    let velo = null;
+    if (history.length >= 2 && history[0].t <= now - 30000) {
+      let s30 = 0, n30 = 0, s300 = 0, n300 = 0;
+      for (let i = history.length - 1; i >= 0; i--) {
+        const p = history[i], age = now - p.t;
+        if (age > 300000) break;
+        s300 += p.bpm; n300++;
+        if (age <= 30000) { s30 += p.bpm; n30++; }
+      }
+      if (n30 && n300) velo = s30 / n30 - s300 / n300;
+    }
+    const v = $('veloVal');
+    if (velo == null) { v.textContent = '--'; v.style.color = ''; }
+    else { v.textContent = (velo > 0 ? '+' : '') + velo.toFixed(1); v.style.color = velo > 0 ? C.red : (velo < 0 ? C.sky : ''); }
+  }
+  function clearLive() {
+    $('bpmVal').textContent = '---'; $('bpmVal').style.color = C.red; $('bpmTag').style.color = C.red;
+    $('pctVal').textContent = '--'; $('pctVal').style.color = '';
+    $('rateVal').textContent = '--';
+    $('veloVal').textContent = '--'; $('veloVal').style.color = '';
+  }
+
+  // ---------- Settings kept in this browser: the boxes and the lab results ----------
+  // The last valid value of each is kept in localStorage: it is small and, unlike the session database, can be read
+  // before the first drawing. The key must not start with "hrm_", because those keys are moved into the database.
+  const SET_KEY = 'hr-settings';
+  const BOXES = {     // need = used in the numbers on this page, so ask for it; sex and height are only remembered
+    birthday: { id: 'bdayInput', name: 'birthday', need: true, ok: (v) => ageOn(v) != null },
+    sex: { id: 'sexInput', name: 'sex', ok: (v) => v === 'M' || v === 'F' },
+    restHr: { id: 'restHrInput', name: 'rest HR', need: true, ok: (v) => v >= 30 && v <= 110 },
+    height: { id: 'heightInput', name: 'height', ok: (v) => v >= 48 && v <= 84 },                 // inches
+    weight: { id: 'weightInput', name: 'weight', need: true, ok: (v) => v >= 50 && v <= 500 },    // lbs
+  };
+  // Lab results are usable only as a whole: four points with rising heart rates and calories, and the numbers beside them
+  function readLab(l) {
+    const num = (v, lo, hi) => typeof v === 'number' && v >= lo && v <= hi;
+    const ok = l && typeof l.name === 'string' && Array.isArray(l.pts) && l.pts.length === 4
+      && l.pts.every((p, i) => Array.isArray(p) && num(p[0], i ? l.pts[i - 1][0] + 1 : 60, 230) && num(p[1], i ? l.pts[i - 1][1] : 1, 3000))
+      && num(l.slope, 0, 100) && num(l.vo2max, 5, 100) && num(l.peak, l.pts[0][0] + 1, 250);
+    return ok ? { name: l.name, pts: l.pts, slope: l.slope, vo2max: l.vo2max, peak: l.peak } : null;
+  }
+  const settings = {};                // the values in use, as typed; '' = not filled in
+  let settingsKept = true;            // false = the browser refused to store them
+  for (let i = 48; i <= 84; i++) $('heightInput').add(new Option(`${Math.floor(i / 12)}′${i % 12}″`, i));
+  function ageOn(bday) {
+    const birth = new Date(bday + 'T00:00:00'), now = new Date();
+    let age = now.getFullYear() - birth.getFullYear();
+    const m = now.getMonth() - birth.getMonth();
+    if (m < 0 || (m === 0 && now.getDate() < birth.getDate())) age--;
+    return (age > 0 && age < 120) ? age : null;
+  }
+  let settingsText = null;            // as last read or written here
+  const settingsStored = () => { try { return localStorage.getItem(SET_KEY); } catch (_) { return null; } };
+  function loadSettings() {
+    let s = null; settingsText = settingsStored(); try { s = JSON.parse(settingsText); } catch (_) { }
+    for (const k in BOXES) {
+      const v = String((s && s[k]) ?? '');
+      settings[k] = v && BOXES[k].ok(v) ? v : '';
+      $(BOXES[k].id).value = settings[k];
+    }
+    LAB = readLab(s && s.lab);
+    applySettings();
+  }
+  // Only what changed is written, so that a tab opened earlier can't put its older values back
+  function saveSettings(changed) {
+    let s = null; try { s = JSON.parse(localStorage.getItem(SET_KEY)); } catch (_) { }
+    const out = {}; for (const k in BOXES) out[k] = k !== changed && s && s[k] != null ? s[k] : settings[k];
+    out.lab = (changed !== 'lab' && readLab(s && s.lab)) || LAB;
+    settingsText = JSON.stringify(out);
+    try { localStorage.setItem(SET_KEY, settingsText); settingsKept = true; } catch (_) { settingsKept = false; }
+  }
+  function applySettings() {
+    const age = settings.birthday ? ageOn(settings.birthday) : null;
+    MAX_HR = age == null ? null : 220 - age; MAF_HR = age == null ? null : 180 - age; buildZones();
+    REST_HR = settings.restHr ? Number(settings.restHr) : null;
+    weightKg = settings.weight ? Number(settings.weight) / 2.2046 : null;
+    $('maxHrVal').textContent = MAX_HR ?? '--'; $('ageNote').textContent = `220 − ${age == null ? 'age' : age + 'yr'}`;
+    $('mafHrVal').textContent = MAF_HR ?? '--'; $('mafNote').textContent = `180 − ${age == null ? 'age' : age + 'yr'}`;
+    $('kgVal').textContent = `${weightKg == null ? '--' : weightKg.toFixed(1)} kg`;
+    const lo = LAB && LAB.pts[0][0];
+    $('labNote').textContent = LAB ? `kcal: ${LAB.name} (piecewise ${lo}–${LAB.pts[3][0]}) · %HRR=%VO2R below ${lo} · ` : '';
+    const missing = [];
+    for (const k in BOXES) {
+      const blank = !!BOXES[k].need && !settings[k];
+      $(BOXES[k].id).classList.toggle('need', blank); if (blank) missing.push(BOXES[k].name);
+    }
+    const last = missing.pop();
+    const hint = !settingsKept ? 'This browser won’t let the app remember these boxes.'
+      : !LAB ? `${last ? 'Settings' : 'Lab results'} missing. Load your setup file once: Sessions → Import.`
+      : last ? `Fill in ${missing.length ? missing.join(', ') + ' and ' : ''}${last} once. Kept only in this browser.` : '';
+    $('setNote').textContent = hint; $('setNote').hidden = !hint;
+  }
+  // Every total is derived from the readings, so replay them with the new values
+  function recalculate() { if (history.length) replay(history.filter(p => !p.est), storedIntervals()); else refreshAll(); }
+  // Typing: a half-typed or impossible value is ignored. An emptied number box keeps its value until the box is left,
+  // because emptying it is also how a number gets corrected.
+  function onSettingInput(k, left) {
+    const el = $(BOXES[k].id), v = el.value;
+    if (v === settings[k] || (v ? !BOXES[k].ok(v) : el.validity.badInput || (el.type === 'number' && !left))) return;
+    settings[k] = v; saveSettings(k); applySettings();
+    if (BOXES[k].need) recalculate();
+  }
+  // Leaving a box: an empty one forgets its value; if what was typed could not be used, show the value in use again
+  function onSettingDone(k) {
+    onSettingInput(k, true);
+    const el = $(BOXES[k].id); if (el.value !== settings[k] || el.validity.badInput) el.value = settings[k];
+  }
+  // Settings in an imported file fill in what is blank here. Only a file without any sessions replaces values in use.
+  function importSettings(s, replace) {
+    const got = [], before = JSON.stringify([settings, LAB]), lab = readLab(s && s.lab);
+    if (settingsKept) loadSettings();               // another tab may have filled some in meanwhile
+    for (const k in BOXES) {
+      const v = String((s && s[k]) ?? '');
+      if (!v || v === settings[k] || (settings[k] && !replace) || !BOXES[k].ok(v)) continue;
+      settings[k] = v; $(BOXES[k].id).value = v; saveSettings(k); got.push(BOXES[k].name);
+    }
+    if (lab && (!LAB || replace)) { LAB = lab; saveSettings('lab'); got.push('lab results'); }
+    if (JSON.stringify([settings, LAB]) !== before) { applySettings(); recalculate(); }
+    return got;
+  }
+
+  // ---------- Chart ----------
+  const canvas = $('spark'), ctx = canvas.getContext('2d');
+  function resizeCanvas() {
+    if (!ctx) return;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(canvas.clientWidth * dpr); canvas.height = Math.round(canvas.clientHeight * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawSparkline();
+  }
+  function drawSparkline() {
+    if (!ctx) return;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    ctx.clearRect(0, 0, w, h);
+    const plotW = w - Y_AXIS_WIDTH - RIGHT_PAD, plotH = h - X_AXIS_HEIGHT, endX = Y_AXIS_WIDTH + plotW;
+    const now = Date.now();
+    const edgeT = (connected || !history.length) ? now : history[history.length - 1].t;   // right edge: now while live, else the last reading
+    const spanSec = history.length ? (edgeT - history[0].t) / 1000 : 0;
+    const WIN = Math.max(WINDOW_SEC, Math.ceil(spanSec / 60) * 60 + 60);
+    const tickSec = WIN <= 5400 ? 900 : WIN <= 10800 ? 1800 : WIN <= 43200 ? 3600 : 21600;
+    const timeToX = (t) => clamp(endX - (((edgeT - t) / 1000) / WIN) * plotW, Y_AXIS_WIDTH, endX);
+
+    let lo = 40, hi = 180;
+    if (history.length) {
+      let mn = Infinity, mx = -Infinity;
+      for (const p of history) { if (p.bpm < mn) mn = p.bpm; if (p.bpm > mx) mx = p.bpm; }
+      lo = Math.min(40, mn - 10); hi = Math.max(180, mx + 15);
+    }
+    const range = hi - lo || 1;
+    const yOf = (v) => plotH - ((v - lo) / range) * plotH;
+
+    // Y gridlines
+    ctx.font = `11px ${MONO}`; ctx.textAlign = 'right';
+    for (let i = 0; i <= 5; i++) {
+      const val = Math.round(lo + (range / 5) * i), y = yOf(val);
+      ctx.strokeStyle = '#e8eaee'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(Y_AXIS_WIDTH, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#555'; ctx.fillText(val, Y_AXIS_WIDTH - 6, y + 4);
+    }
+    // Zone bands
+    if (LAB) zones.forEach(z => {
+      const yTop = yOf(Math.min(z.max, hi)), yBot = yOf(Math.max(z.min, lo));
+      if (yBot > yTop) { ctx.fillStyle = z.color + '12'; ctx.fillRect(Y_AXIS_WIDTH, yTop, plotW, yBot - yTop); }
+    });
+    // MAF band + line
+    if (MAF_HR != null) {
+      const bTop = yOf(Math.min(MAF_HR + MAF_BAND, hi)), bBot = yOf(Math.max(MAF_HR - MAF_BAND, lo));
+      if (bBot > bTop) { ctx.fillStyle = C.teal + '22'; ctx.fillRect(Y_AXIS_WIDTH, bTop, plotW, bBot - bTop); }
+      if (MAF_HR >= lo && MAF_HR <= hi) {
+        const yM = yOf(MAF_HR);
+        ctx.strokeStyle = C.teal + '88'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 3]);
+        ctx.beginPath(); ctx.moveTo(Y_AXIS_WIDTH, yM); ctx.lineTo(w, yM); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = C.teal; ctx.textAlign = 'right'; ctx.font = `10px ${SANS}`; ctx.fillText('MAF', w - 4, yM - 3);
+      }
+    }
+    // Calc Max line
+    if (MAX_HR != null && MAX_HR >= lo && MAX_HR <= hi) {
+      const yMax = yOf(MAX_HR);
+      ctx.strokeStyle = C.red + '55'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 3]);
+      ctx.beginPath(); ctx.moveTo(Y_AXIS_WIDTH, yMax); ctx.lineTo(w, yMax); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = C.red; ctx.textAlign = 'left'; ctx.font = `10px ${SANS}`; ctx.fillText('Calc Max', Y_AXIS_WIDTH + 4, yMax - 3);
+    }
+    // X-axis ticks
+    ctx.textAlign = 'center'; ctx.font = `10px ${MONO}`;
+    for (let s = WIN % tickSec; s <= WIN; s += tickSec) {
+      const x = Y_AXIS_WIDTH + (s / WIN) * plotW, minsAgo = Math.round((WIN - s) / 60);
+      const label = minsAgo === 0 ? (connected ? 'now' : 'end') : minsAgo >= 120 ? `-${Math.round(minsAgo / 60)}h` : `-${minsAgo}m`;
+      ctx.fillStyle = '#666'; ctx.fillText(label, x, h - 5);
+      ctx.strokeStyle = '#eaecf0'; ctx.lineWidth = 1; ctx.setLineDash([3, 5]);
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, plotH); ctx.stroke(); ctx.setLineDash([]);
+    }
+    // Y-axis label
+    ctx.save(); ctx.translate(10, plotH / 2); ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = 'center'; ctx.fillStyle = '#777'; ctx.font = `10px ${SANS}`; ctx.fillText('BPM', 0, 0); ctx.restore();
+
+    if (history.length < 2) return;
+
+    // Split into runs; a gap longer than MAX_GAP_SEC is a break and stays blank
+    const runs = []; let run = [0];
+    for (let i = 1; i < history.length; i++) {
+      if (history[i].t - history[i - 1].t > MAX_GAP_SEC * 1000) { runs.push(run); run = []; }
+      run.push(i);
+    }
+    runs.push(run);
+
+    const zone = getZone(history[history.length - 1].bpm);
+    const lineGrad = ctx.createLinearGradient(timeToX(history[0].t), 0, endX, 0);
+    lineGrad.addColorStop(0, zone.color + '55'); lineGrad.addColorStop(1, zone.color);
+    const fillGrad = ctx.createLinearGradient(0, 0, 0, plotH);
+    fillGrad.addColorStop(0, zone.color + '33'); fillGrad.addColorStop(1, zone.color + '04');
+
+    runs.forEach(r => {
+      if (r.length < 2) return;
+      ctx.beginPath();
+      r.forEach((idx, k) => { const p = history[idx], x = timeToX(p.t), y = yOf(p.bpm); k === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); });
+      ctx.lineTo(timeToX(history[r[r.length - 1]].t), plotH); ctx.lineTo(timeToX(history[r[0]].t), plotH); ctx.closePath();
+      ctx.fillStyle = fillGrad; ctx.fill();
+      const pass = (wantEst) => {       // solid = measured, dashed = interpolated
+        ctx.beginPath(); let pen = false;
+        for (let k = 1; k < r.length; k++) {
+          const a = history[r[k - 1]], b = history[r[k]];
+          if (!!(a.est || b.est) !== wantEst) { pen = false; continue; }
+          if (!pen) { ctx.moveTo(timeToX(a.t), yOf(a.bpm)); pen = true; }
+          ctx.lineTo(timeToX(b.t), yOf(b.bpm));
+        }
+      };
+      ctx.lineWidth = 2; ctx.lineJoin = 'round';
+      pass(false); ctx.strokeStyle = lineGrad; ctx.setLineDash([]); ctx.stroke();
+      pass(true); ctx.strokeStyle = zone.color + '99'; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
+    });
+
+    // Interval overlays (staggered: odd at top, even halfway down)
+    intervals.forEach(iv => {
+      let x1 = timeToX(iv.startT), x2 = timeToX(iv.endT == null ? edgeT : iv.endT);
+      if (x2 - x1 < 2) x2 = x1 + 2;
+      const active = iv.endT == null, col = active ? C.red : C.blue;
+      ctx.fillStyle = active ? 'rgba(232,41,74,0.09)' : 'rgba(26,115,232,0.10)';
+      ctx.fillRect(x1, 0, x2 - x1, plotH);
+      ctx.strokeStyle = col + '77'; ctx.lineWidth = 1; ctx.setLineDash([2, 2]);
+      ctx.beginPath(); ctx.moveTo(x1, 0); ctx.lineTo(x1, plotH); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x2, 0); ctx.lineTo(x2, plotH); ctx.stroke(); ctx.setLineDash([]);
+      const cx = (x1 + x2) / 2, yBase = (iv.num % 2 === 1) ? 12 : Math.round(plotH * 0.5);
+      ctx.textAlign = 'center'; ctx.fillStyle = col;
+      ctx.font = `bold 11px ${SANS}`; ctx.fillText(`Int ${iv.num}`, cx, yBase);
+      ctx.font = `10px ${MONO}`;
+      ctx.fillText(`avg ${Math.round(iv.avg)}`, cx, yBase + 14);
+      ctx.fillText(`max ${iv.max || 0}`, cx, yBase + 26);
+      const endLbl = iv.endBpm == null ? (history.length ? history[history.length - 1].bpm : '–') : iv.endBpm;
+      ctx.fillText(`${iv.startBpm || '–'}→${endLbl}`, cx, yBase + 38);
+      if (iv.hrr != null) { ctx.fillStyle = iv.hrr >= 12 ? C.lime : C.amber; ctx.fillText(`HRR60 −${iv.hrr}`, cx, yBase + 50); }
+    });
+  }
+
+  // ---------- Intervals ----------
+  const intervalAt = (t) => intervals.find(iv => t >= iv.startT && (iv.endT == null || t <= iv.endT)) || null;
+  // Buttons: Interval / 8m start one (disabled while one runs); the clock beside them counts up (or down for 8m);
+  // Stop is grey until an interval runs, then red, and needs a second tap within 3 s.
+  let stopArm = null;
+  function disarmStop() { clearTimeout(stopArm); stopArm = null; $('stopBtn').textContent = 'Stop'; $('stopBtn').classList.remove('arm'); }
+  function syncIntervalButtons() {
+    const on = !!activeInterval;
+    $('intervalBtn').disabled = on; $('auto8Btn').disabled = on;
+    $('stopBtn').disabled = !on; $('stopBtn').classList.toggle('live', on);
+    if (!on) disarmStop();
+    tickIntervalClock();
+  }
+  function fmtClock(ms) { const s = Math.max(0, Math.round(ms / 1000)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }
+  function tickIntervalClock() {
+    const iv = activeInterval, el = $('ivTime');
+    if (!iv) { el.textContent = '00:00'; el.classList.remove('on'); return; }
+    el.textContent = fmtClock(iv.autoEndT ? iv.autoEndT - Date.now() : Date.now() - iv.startT);
+    el.classList.add('on');
+  }
+  function closeInterval(iv, endT, endBpm) {
+    iv.endT = endT; iv.endBpm = endBpm;
+    if (iv === activeInterval) activeInterval = null;
+    syncIntervalButtons(); dirty = true;
+  }
+  function startInterval(mins) {
+    if (activeInterval) return;
+    openIfNone();
+    const lastBpm = history.length ? history[history.length - 1].bpm : 0, now = Date.now();
+    activeInterval = { num: intervals.length + 1, startT: now, endT: null, startBpm: lastBpm, endBpm: null,
+                       autoEndT: mins ? now + mins * 60000 : null, sum: 0, count: 0, avg: 0, max: 0, hrr: null, hrrDone: false };
+    intervals.push(activeInterval);
+    syncIntervalButtons(); dirty = true;
+    saveSession(); drawSparkline();
+  }
+  function onStopTap() {
+    if (!activeInterval) return;
+    if (!stopArm) { $('stopBtn').textContent = 'Sure?'; $('stopBtn').classList.add('arm'); stopArm = setTimeout(disarmStop, 3000); return; }
+    disarmStop();
+    closeInterval(activeInterval, Date.now(), history.length ? history[history.length - 1].bpm : 0);
+    saveSession(); drawSparkline();
+  }
+  // Clock tick; a timed interval closes itself when its time is up even if no readings arrive
+  setInterval(() => {
+    const iv = activeInterval;
+    if (!iv) return;
+    if (iv.autoEndT && iv.autoEndT - Date.now() <= 0) {
+      closeInterval(iv, iv.autoEndT, history.length ? history[history.length - 1].bpm : 0); saveSession(); drawSparkline(); return;
+    }
+    tickIntervalClock();
+  }, 500);
+
+  // ---------- Readings ----------
+  // ingest = one reading (measured or interpolated) into every accumulator. Used identically live and on replay.
+  function ingest(bpm, t, est) {
+    if (lastCalTime != null) {
+      const mins = (t - lastCalTime) / 60000;
+      if (mins > 0 && mins <= MAX_GAP_SEC / 60 && kcalKnown()) {
+        const base = baseKcalHr() / 60, k = Math.max(base, kcalHrModel(bpm) / 60);
+        totalCalories += k * mins; baselineCalories += base * mins;
+      }
+    }
+    lastCalTime = t;
+    history.push(est ? { t, bpm, est: 1 } : { t, bpm });
+    // timed intervals close themselves at their end time
+    for (const iv of intervals) if (iv.endT == null && iv.autoEndT && t >= iv.autoEndT) closeInterval(iv, iv.autoEndT, bpm);
+    const iv = intervalAt(t);
+    if (iv) { iv.sum += bpm; iv.count++; iv.avg = iv.sum / iv.count; iv.max = Math.max(iv.max || 0, bpm); }
+    // HRR60: drop from the interval's end HR to the HR one minute later
+    for (const v of intervals) if (v.endT != null && !v.hrrDone && t >= v.endT + 60000) {
+      if (t <= v.endT + 90000 && v.endBpm != null) v.hrr = v.endBpm - bpm;
+      v.hrrDone = true;
+    }
+    minBpm = Math.min(minBpm, bpm); maxBpm = Math.max(maxBpm, bpm); sumBpm += bpm; countBpm++;
+    const zone = getZone(bpm);
+    if (lastZoneTime != null) {
+      const dt = (t - lastZoneTime) / 1000;
+      if (dt > 0 && dt <= MAX_GAP_SEC) {
+        if (LAB) zoneSeconds[zone.num - 1] += dt;
+        recordedMs += dt * 1000;
+        if (MAF_HR != null && bpm >= MAF_HR - MAF_BAND && bpm <= MAF_HR + MAF_BAND) mafSeconds += dt;
+      }
+    }
+    lastZoneTime = t; lastT = t; dirty = true;
+  }
+  // feed = one measured reading, filling any short gap before it with 1 s linear interpolation (drawn dashed)
+  function feed(bpm, t) {
+    if (history.length) {
+      const prev = history[history.length - 1], gap = (t - prev.t) / 1000;
+      if (gap > 5 && gap <= MAX_GAP_SEC) {
+        const steps = Math.floor(gap);
+        for (let k = 1; k < steps; k++) ingest(Math.round(prev.bpm + (bpm - prev.bpm) * (k / steps)), prev.t + k * 1000, true);
+      }
+    }
+    ingest(bpm, t, false);
+  }
+  function onLiveReadings(list) {          // [{bpm, t}] in time order
+    if (!list.length) return;
+    openIfNone();
+    for (const p of list) feed(p.bpm, p.t);
+    const last = list[list.length - 1];
+    refreshLive(last.bpm, last.t);
+    refreshAll();
+  }
+
+  // ---------- Bluetooth ----------
+  // Packets queued while the tab was frozen arrive in a burst; buffer briefly and back-date them
+  // using their RR intervals (or 1 s spacing) so the burst spreads over the time it represents.
+  let pktQueue = [], flushTimer = null;
+  function parseHR(v) {
+    const flags = v.getUint8(0); let off = 1, bpm;
+    if (flags & 0x1) { bpm = v.getUint16(off, true); off += 2; } else { bpm = v.getUint8(off); off += 1; }
+    if (flags & 0x8) off += 2;                                     // energy-expended field present
+    let rrMs = 0;
+    if (flags & 0x10) { while (off + 1 < v.byteLength) { rrMs += v.getUint16(off, true) * 1000 / 1024; off += 2; } }
+    return { bpm, rrMs };
+  }
+  function handleHRMeasurement(event) {
+    if (ended) return;                                             // End was tapped and the strap is just being disconnected
+    const { bpm, rrMs } = parseHR(event.target.value);
+    if (!bpm || bpm < 30) { $('bpmVal').textContent = '---'; return; }   // 0 = no pulse lock yet
+    pktQueue.push({ bpm, rrMs, arrived: Date.now() });
+    clearTimeout(flushTimer); flushTimer = setTimeout(flushPackets, 300);
+  }
+  function flushPackets() {
+    clearTimeout(flushTimer);
+    const q = pktQueue; pktQueue = [];
+    const n = q.length; if (!n) return;
+    const ts = new Array(n); ts[n - 1] = q[n - 1].arrived;
+    for (let i = n - 2; i >= 0; i--) ts[i] = ts[i + 1] - (q[i + 1].rrMs > 0 ? q[i + 1].rrMs : 1000);
+    let floor = history.length ? history[history.length - 1].t + 1 : 0;
+    for (let i = 0; i < n; i++) { if (ts[i] < floor) ts[i] = floor; floor = ts[i] + 1; }
+    onLiveReadings(q.map((p, i) => ({ bpm: p.bpm, t: ts[i] })));
+  }
+
+  async function connect() {
+    if (!navigator.bluetooth) { $('noBtMsg').hidden = false; return; }
+    if (connected) return;
+    try {
+      device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: ['heart_rate', 'device_information', 'battery_service'] });
+      device.addEventListener('gattserverdisconnected', onDisconnected);
+      await Promise.race([refreshIfChanged(), new Promise(r => setTimeout(r, 2000))]);   // go on with the newest copy of the session
+      server = await device.gatt.connect();
+      const svc = await server.getPrimaryService('heart_rate');
+      hrChar = await svc.getCharacteristic('heart_rate_measurement');
+      await hrChar.startNotifications();
+      hrChar.addEventListener('characteristicvaluechanged', handleHRMeasurement);
+      closeIfOver();
+      connected = true; refreshPanel();
+      const dev = device;
+      $('bigConnect').hidden = true; $('bpmVal').hidden = $('bpmTag').hidden = $('discBtn').hidden = false;
+      setDeviceLabel(`HRM Device: ${device.name || 'Unknown'}`);
+      let ver = '';
+      try {
+        const dis = await server.getPrimaryService('device_information'), dec = new TextDecoder();
+        for (const c of ['firmware_revision_string', 'software_revision_string']) {
+          try { const s = dec.decode(await (await dis.getCharacteristic(c)).readValue()).trim(); if (s) { ver = s; break; } } catch (_) { }
+        }
+      } catch (_) { }
+      if (device !== dev) return;                                  // disconnected while its version was being read
+      setDeviceLabel(`HRM Device: ${device.name || 'Unknown'}${ver ? ' · v' + ver : ''}`);
+      readBattery(); battTimer = setInterval(readBattery, 60000);
+    } catch (err) {
+      console.error(err);
+      if (!connected) setDeviceLabel(err.name === 'NotFoundError' ? 'HRM Device: Not Connected' : 'HRM Device: Not Connected · ' + err.message);
+    }
+  }
+  async function disconnect() {
+    if (hrChar) { try { await Promise.race([hrChar.stopNotifications(), new Promise(r => setTimeout(r, 2000))]); } catch (_) { } }
+    if (device && device.gatt.connected) device.gatt.disconnect();
+    onDisconnected();
+  }
+  // Disconnecting keeps the session open: connecting again within 4 h continues it. Only End and Reset close it.
+  function onDisconnected(e) {
+    if (e && e.target !== device) return;                          // a device that was picked by mistake before the strap
+    flushPackets(); if (dirty) saveSession();   // while "connected" is still set this is written at once, even if the page is just being closed
+    connected = false; device = null; server = null; hrChar = null;
+    $('bigConnect').hidden = false; $('bpmVal').hidden = $('bpmTag').hidden = $('discBtn').hidden = true;
+    clearLive();
+    setDeviceLabel('HRM Device: Not Connected');
+    hideBattery(); stayAwake();
+    drawSparkline(); refreshPanel();
+  }
+
+  // ---------- Battery ----------
+  async function readBattery() {
+    if (!server || !server.connected) return;
+    try {
+      const svc = await server.getPrimaryService('battery_service');
+      const pct = (await (await svc.getCharacteristic('battery_level')).readValue()).getUint8(0);
+      $('battWrap').hidden = false; $('battPct').textContent = pct + '%';
+      const fill = $('battFill');
+      fill.setAttribute('width', Math.round(19 * pct / 100));
+      fill.setAttribute('fill', pct <= 15 ? C.red : pct <= 35 ? C.amber : '#1e8e3e');
+    } catch (_) { /* no Battery Service on this strap */ }
+  }
+  function hideBattery() { clearInterval(battTimer); battTimer = null; $('battWrap').hidden = true; }
+
+  // ---------- Keeping the screen on ----------
+  // While the app is in front, the screen stays on: all the time while the strap is connected, otherwise until 15 minutes
+  // after the last tap (or after the strap dropped out), so that a phone left lying around still locks by itself.
+  const AWAKE_MS = 15 * 60 * 1000;
+  let awakeUntil = 0, wakeBusy = 0, wakeFails = 0;            // wakeBusy: since when an answer is awaited
+  const wantAwake = () => document.visibilityState === 'visible' && (connected || Date.now() < awakeUntil);
+  function stayAwake() { awakeUntil = Date.now() + AWAKE_MS; holdScreen(); }
+  // The phone can drop the request without the browser noticing, and asking again does nothing as long as the browser believes
+  // it holds one. So every 10 s let go and ask again (renew), with a pause that lets Android see both: letting go restarts the
+  // phone's own screen timeout. This also makes up for a request that was refused or taken away.
+  async function holdScreen(renew) {
+    if (Date.now() - wakeBusy < 5000) return;
+    const since = wakeBusy = Date.now();
+    try {
+      if (wakeLock && (renew || wakeLock.released || !wantAwake())) {
+        const old = wakeLock; wakeLock = null; await old.release();
+        await new Promise(r => setTimeout(r, 100));
+      }
+      if (!wakeLock && wantAwake()) {
+        const lock = await navigator.wakeLock.request('screen'); wakeFails = 0;
+        if (wakeLock) lock.release(); else wakeLock = lock;       // never hold two, should an answer come very late
+      }
+    } catch (_) { if (++wakeFails === 2) say('The browser won’t keep the screen on. It may lock.', 6000); }
+    if (wakeBusy === since) wakeBusy = 0;
+    if (wakeFails > 1 && wantAwake()) startVideoFallback(); else stopVideoFallback();
+  }
+  // Second way, only if the first is refused: a silent video. Chrome counts it only if it covers more than a fifth of the page
+  // and is on the screen, so it lies behind everything else, all but invisible.
+  const KEEP_VIDEO = 'data:video/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAIREU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggEMTbuMU6uEHFO7a1OsggH77AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiECziAAAAAAAFlSua8GuAQAAAAAAADjXgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhDuaygDgibCBELqBEJqBAhJUw2fQc3PNY8CLY8WIAAAAAAAAAAFnyJhFo4dFTkNPREVSRIeLTGF2YyBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjA1LjAwMDAwMDAwMAAfQ7Z1QJTngQCjo4EAAIAQAgCdASoQABAAAEcIhYWImYSIAgIADA1gAP7/q1CAo5mBA+gAsQEAARAQABgAMD/0DAAAAP7/q1CAo5mBB9AAsQEAARAQABgAMD/0DAAAAP7/q1CAo5mBC7gAsQEAARAQABgAMD/0DAAAAP7/q1CAo5mBD6AAsQEAARAQABgAMD/0DAAAAP7/q1CAHFO7a5G7j7OBALeK94EB8YIBYfCBAw==';
+  function startVideoFallback() {
+    if (!videoEl) {
+      videoEl = document.createElement('video');
+      videoEl.setAttribute('playsinline', ''); videoEl.muted = true; videoEl.loop = true;
+      videoEl.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:-1;opacity:0.01;pointer-events:none;';
+      videoEl.src = KEEP_VIDEO;
+      document.body.appendChild(videoEl);
+    }
+    if (videoEl.paused) videoEl.play().catch(() => { });
+  }
+  function stopVideoFallback() { if (videoEl) { videoEl.pause(); videoEl.remove(); videoEl = null; } }
+
+  // ---------- Timers & lifecycle ----------
+  setInterval(() => { $('elapsedVal').textContent = fmtElapsed(liveElapsedMs()); }, 100);
+  setInterval(() => { if (history.length && connected) drawSparkline(); }, 1000);
+  setInterval(() => { if (dirty) saveSession(); retryLost(); }, 5000);
+  setInterval(() => holdScreen(true), 10000);
+  // Leaving the page: save what is new. If nothing is, leave the list alone (another tab may have added to it) and only put
+  // the readings back in case a tab with an older copy has replaced them.
+  function saveOnLeave() {
+    const k = S_PRE + currentId, v = currentId && lsGet(k);
+    if (dirty) saveSession();
+    else if (v && store.db) { try { putIfNewest(store.db.transaction('kv', 'readwrite').objectStore('kv'), k, v, true); } catch (_) { } }
+  }
+  window.addEventListener('pagehide', saveOnLeave);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { saveOnLeave(); return; }
+    stayAwake(); if (!connected) refreshIfChanged();
+  });
+  document.addEventListener('click', stayAwake, true);
+  document.addEventListener('pointerdown', () => { awakeUntil = Date.now() + AWAKE_MS; }, { capture: true, passive: true });   // scrolling counts, too
+  window.addEventListener('resize', resizeCanvas);
+  // on a computer the hint above the boxes can make a scroll bar come or go
+  new ResizeObserver(() => { if (canvas.width !== Math.round(canvas.clientWidth * (window.devicePixelRatio || 1))) resizeCanvas(); }).observe(canvas);
+
+  // ---------- Wire up ----------
+  $('bigConnect').addEventListener('click', connect);
+  confirmTap('resetBtn', 'save and start over', archiveCurrent);
+  confirmTap('endBtn', 'save and end session', endSession);
+  confirmTap('discBtn', 'disconnect', disconnect);
+  $('sessBtn').addEventListener('click', openPanel);
+  $('sessClose').addEventListener('click', closePanel);
+  $('sessJoin').addEventListener('click', joinSelected);
+  $('intervalBtn').addEventListener('click', () => startInterval(0));
+  $('auto8Btn').addEventListener('click', () => startInterval(8));
+  $('stopBtn').addEventListener('click', onStopTap);
+  for (const k in BOXES) {
+    const el = $(BOXES[k].id);
+    el.addEventListener('input', () => onSettingInput(k));
+    el.addEventListener('blur', () => onSettingDone(k));
+    if (el.type === 'number') el.addEventListener('wheel', () => el.blur(), { passive: true });   // scroll the page, don't change the number
+    if (el.type !== 'date') el.addEventListener('change', () => onSettingDone(k));   // a date box sends this while it is being typed in
+  }
+
+  loadSettings(); clearState(); refreshAll(); stayAwake();
+  if (!navigator.bluetooth) $('noBtMsg').hidden = false;
+  resizeCanvas();
+  requestAnimationFrame(resizeCanvas);
+  openStore().then(() => {
+    const cur = loadIndex().current;
+    if (!currentId || (cur && cur !== currentId)) showStored();   // an interval tapped before the database had answered goes on
+    // Ask the browser not to clear this site's storage when the device runs low
+    try { navigator.storage && navigator.storage.persist && navigator.storage.persist().then(p => { store.persisted = p; }).catch(() => { }); } catch (_) { }
+  });
+  /*__TEST_HOOK__*/
+})();
+</script>
+
+</body></html>
