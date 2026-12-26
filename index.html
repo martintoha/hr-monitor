@@ -121,9 +121,12 @@
   #sessList { gap: 0; }
   /* one line per session: tick box, date (a tap on it opens the session), duration, kcal, best 60 s recovery, time in zone 3
      and above. Fixed columns, so nothing wraps and nothing moves. */
-  .srow { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) 3.9rem 2.8rem 3.7rem 3.3rem; gap: 0.4rem; align-items: center; min-height: 2rem; padding: 0 0.2rem; border-bottom: 1px solid var(--track); white-space: nowrap; }
-  .srow.shd { position: sticky; top: 0; z-index: 1; background: var(--bg); min-height: 0; padding-bottom: 0.22rem; font-size: 0.58rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink); border-bottom-color: var(--line); }
+  .srow { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) 3.9rem 2.8rem 3.7rem 3.3rem; gap: 0.4rem; align-items: center; flex: none; min-height: 2rem; padding: 0 0.2rem; border-bottom: 1px solid var(--track); white-space: nowrap; }
+  /* The list is a column that scrolls when it is longer than the screen. No line of it may give way then (flex: none above): the
+     header row, the only one without a set height, was squeezed flat, with its rule drawn through its words (v2.31). */
+  .srow.shd { position: sticky; top: 0; z-index: 1; background: var(--bg); min-height: 0; padding-bottom: 0.22rem; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink); border-bottom-color: var(--line); }
   .srow .r { text-align: right; }
+  .srow.shd .r { display: flex; justify-content: flex-end; }   /* a label wider than its column (a wider font) still ends where its numbers end */
   .srow.cur { background: #eef4fe; }                   /* the session on the Dashboard */
   /* The date beside the tick box opens its session, so a tap meant for the box must not land on the date: the box answers over
      the whole height of its line, from the edge of the screen to where the date begins (the label lies over it; it is not put
@@ -132,7 +135,8 @@
   .srow .stick label { position: absolute; top: 0; bottom: 0; left: -1rem; right: -0.4rem; cursor: pointer; }
   .srow input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--blue); }
   .srow .sname { align-self: stretch; border: none; background: none; padding: 0; text-align: left; font: 600 0.9rem var(--sans); color: var(--blue); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .srow .sname:disabled { color: var(--ink); cursor: default; }   /* already on the Dashboard, or recording: nothing to open */
+  .srow.cur .sname { color: var(--ink); }                         /* already on the Dashboard: a tap on it leads back there */
+  .srow .sname:disabled { color: var(--ink); cursor: default; }   /* recording: no other session can be opened */
   .srow .sname:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
   .srow .snum { font-family: var(--mono); font-size: 0.8rem; color: var(--num); font-variant-numeric: tabular-nums; text-align: right; }
   #sessDel { min-width: 4.2rem; }                      /* "Delete" and "Sure?" take the same room */
@@ -330,7 +334,7 @@
   <div class="prof-info">
     <span class="k">Calories</span><span id="labNote"></span>
     <span class="k">Sessions</span><span>Kept in this browser only. Back up on the Sessions tab.</span>
-    <span class="k">Version</span><span class="ver">v2.31</span>
+    <span class="k">Version</span><span class="ver">v2.32</span>
   </div>
 </div>
 
@@ -682,14 +686,15 @@
     renderInfo();
     const list = sessionsSorted(), isCur = (s) => s.id === currentId && !ended; selected.clear(); disarmDelete(); updateSelBtns();
     if (!list.length) { $('sessList').innerHTML = '<div class="sess-empty">No saved sessions yet. One is created automatically when the first heart-rate reading arrives.</div>'; return; }
-    // one line per session: the date opens it; then how long, kcal, its best 60 s recovery and its time in zone 3 and above
-    const head = '<div class="srow shd"><span></span><span>Date</span><span class="r">Duration</span><span class="r">kcal</span><span class="r">Recovery</span><span class="r">Z3+</span></div>';
+    // one line per session: the date opens it (the one on the Dashboard: leads back there); then how long, kcal, its best
+    // 60 s recovery and its time in zone 3 and above
+    const head = '<div class="srow shd"><span></span><span>Date</span><span class="r">Duration</span><span class="r">kcal</span><span class="r">Rcvr60</span><span class="r">Z3+</span></div>';
     $('sessList').innerHTML = head + list.map(s => {
       const st = sessionStats(s);
       return `
       <div class="srow${isCur(s) ? ' cur' : ''}" data-id="${esc(s.id)}"${st ? '' : ' data-todo'}>
         <span class="stick"><input type="checkbox" data-sel id="sel-${esc(s.id)}" aria-label="Select session"><label for="sel-${esc(s.id)}"></label></span>
-        <button class="sname" data-open type="button"${isCur(s) || connected ? ' disabled' : ''}>${esc(s.name)}</button>
+        <button class="sname" data-open type="button"${connected && !isCur(s) ? ' disabled' : ''}>${esc(s.name)}</button>
         <span class="snum">${fmtElapsed(s.dur || 0).slice(0, -2)}</span>
         <span class="snum">${esc(s.kcal ?? '--')}</span>
         <span class="snum" data-best>${st ? fmtBest(st) : '…'}</span>
@@ -956,8 +961,10 @@
     saveSession(); clearLive(); closePanel();
   }
   $('sessList').addEventListener('click', (e) => {              // a tap on a date opens that session
-    const b = e.target.closest('[data-open]');
-    if (b) openSession(b.closest('.srow').dataset.id);
+    const b = e.target.closest('[data-open]'); if (!b) return;
+    const id = b.closest('.srow').dataset.id;
+    if (id === currentId && !ended) showTab('dash');             // the one that is on the Dashboard already: just go there
+    else openSession(id);
   });
   $('sessDel').addEventListener('click', onDeleteTap);
   $('sessList').addEventListener('change', (e) => {
