@@ -119,15 +119,23 @@
   .sess { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; flex-direction: column; gap: 0.6rem; padding: 0.8rem; font-family: var(--sans); }
   .sess-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.4rem; }
   #sessList { gap: 0; }
-  /* one line per session: tick box, date, duration, kcal, Open, Delete. Fixed columns, so nothing wraps and no button moves. */
-  .srow { display: grid; grid-template-columns: 1.1rem minmax(0, 1fr) 3.9rem 2.8rem 3.2rem 3.9rem; gap: 0.4rem; align-items: center; padding: 0.22rem 0.2rem; border-bottom: 1px solid var(--track); white-space: nowrap; }
-  .srow.shd { position: sticky; top: 0; z-index: 1; background: var(--bg); padding-top: 0; font-size: 0.58rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink); border-bottom-color: var(--line); }
+  /* one line per session: tick box, date (a tap on it opens the session), duration, kcal, best 60 s recovery, time in zone 3
+     and above. Fixed columns, so nothing wraps and nothing moves. */
+  .srow { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) 3.9rem 2.8rem 3.7rem 3.3rem; gap: 0.4rem; align-items: center; min-height: 2rem; padding: 0 0.2rem; border-bottom: 1px solid var(--track); white-space: nowrap; }
+  .srow.shd { position: sticky; top: 0; z-index: 1; background: var(--bg); min-height: 0; padding-bottom: 0.22rem; font-size: 0.58rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink); border-bottom-color: var(--line); }
   .srow .r { text-align: right; }
-  .srow.cur .sname { color: var(--blue); }             /* the session on the Dashboard */
+  .srow.cur { background: #eef4fe; }                   /* the session on the Dashboard */
+  /* The date beside the tick box opens its session, so a tap meant for the box must not land on the date: the box answers over
+     the whole height of its line, from the edge of the screen to where the date begins (the label lies over it; it is not put
+     around the box, because Chrome then sends a tap in the gap to whichever of box and date is nearer). */
+  .srow .stick { position: relative; align-self: stretch; display: flex; align-items: center; }
+  .srow .stick label { position: absolute; top: 0; bottom: 0; left: -1rem; right: -0.4rem; cursor: pointer; }
   .srow input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--blue); }
-  .srow .sname { font-weight: 600; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; }
+  .srow .sname { align-self: stretch; border: none; background: none; padding: 0; text-align: left; font: 600 0.9rem var(--sans); color: var(--blue); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .srow .sname:disabled { color: var(--ink); cursor: default; }   /* already on the Dashboard, or recording: nothing to open */
+  .srow .sname:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
   .srow .snum { font-family: var(--mono); font-size: 0.8rem; color: var(--num); font-variant-numeric: tabular-nums; text-align: right; }
-  .srow .btn { padding-left: 0; padding-right: 0; }    /* the buttons fill their columns */
+  #sessDel { min-width: 4.2rem; }                      /* "Delete" and "Sure?" take the same room */
   .sess-empty { font-size: 0.9rem; color: var(--num); padding: 1rem 0.2rem; }
   .sess-foot { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; }
   .sess-note { font-size: 0.72rem; color: var(--num); }
@@ -290,7 +298,10 @@
       <button class="btn btn-interval btn-sm" id="sessExport" type="button">Copy all</button>
       <button class="btn btn-interval btn-sm" id="sessImport" type="button">Import</button>
     </div>
-    <button class="btn btn-interval btn-sm" id="sessJoin" type="button" disabled>Join selected</button>
+    <div class="grp">
+      <button class="btn btn-reset btn-sm" id="sessDel" type="button" disabled>Delete</button>
+      <button class="btn btn-interval btn-sm" id="sessJoin" type="button" disabled>Join</button>
+    </div>
   </div>
   <div class="sess-info" id="sessInfo"></div>
 </div>
@@ -319,7 +330,7 @@
   <div class="prof-info">
     <span class="k">Calories</span><span id="labNote"></span>
     <span class="k">Sessions</span><span>Kept in this browser only. Back up on the Sessions tab.</span>
-    <span class="k">Version</span><span class="ver">v2.30</span>
+    <span class="k">Version</span><span class="ver">v2.31</span>
   </div>
 </div>
 
@@ -669,22 +680,104 @@
   function sessionsSorted() { return loadIndex().sessions.slice().sort((a, b) => b.start - a.start); }
   function renderSessions() {
     renderInfo();
-    const list = sessionsSorted(), isCur = (s) => s.id === currentId && !ended; selected.clear(); updateJoinBtn();
+    const list = sessionsSorted(), isCur = (s) => s.id === currentId && !ended; selected.clear(); disarmDelete(); updateSelBtns();
     if (!list.length) { $('sessList').innerHTML = '<div class="sess-empty">No saved sessions yet. One is created automatically when the first heart-rate reading arrives.</div>'; return; }
-    const head = '<div class="srow shd"><span></span><span>Date</span><span class="r">Duration</span><span class="r">kcal</span><span></span><span></span></div>';
-    $('sessList').innerHTML = head + list.map(s => `
-      <div class="srow${isCur(s) ? ' cur' : ''}" data-id="${esc(s.id)}">
-        <input type="checkbox" data-sel aria-label="Select session">
-        <span class="sname">${esc(s.name)}</span>
+    // one line per session: the date opens it; then how long, kcal, its best 60 s recovery and its time in zone 3 and above
+    const head = '<div class="srow shd"><span></span><span>Date</span><span class="r">Duration</span><span class="r">kcal</span><span class="r">Recovery</span><span class="r">Z3+</span></div>';
+    $('sessList').innerHTML = head + list.map(s => {
+      const st = sessionStats(s);
+      return `
+      <div class="srow${isCur(s) ? ' cur' : ''}" data-id="${esc(s.id)}"${st ? '' : ' data-todo'}>
+        <span class="stick"><input type="checkbox" data-sel id="sel-${esc(s.id)}" aria-label="Select session"><label for="sel-${esc(s.id)}"></label></span>
+        <button class="sname" data-open type="button"${isCur(s) || connected ? ' disabled' : ''}>${esc(s.name)}</button>
         <span class="snum">${fmtElapsed(s.dur || 0).slice(0, -2)}</span>
         <span class="snum">${esc(s.kcal ?? '--')}</span>
-        <button class="btn btn-interval btn-sm" data-open type="button"${isCur(s) || connected ? ' disabled' : ''}>Open</button>
-        <button class="btn btn-reset btn-sm" data-del type="button">Delete</button>
-      </div>`).join('');
+        <span class="snum" data-best>${st ? fmtBest(st) : '…'}</span>
+        <span class="snum" data-z3>${st ? fmtZ3(st) : '…'}</span>
+      </div>`; }).join('');
+    fillListStats();
   }
-  function updateJoinBtn() {
-    $('sessJoin').disabled = selected.size < 2 || connected;   // the readings coming in would go into the other session
-    $('sessNote').textContent = connected ? 'Recording. Tap Disconnect or End to open others.' : selected.size < 2 ? 'Tick two or more sessions to join them into one.' : `Join ${selected.size} sessions into a new one (the originals are kept).`;
+  // What can be done with the ticked sessions, and the line of text above the buttons
+  function updateSelBtns() {
+    const n = selected.size;
+    $('sessJoin').disabled = n < 2 || connected;   // the readings coming in would go into the other session
+    $('sessDel').disabled = n < 1;
+    $('sessNote').textContent = connected ? 'Recording. Tap Disconnect or End to open others.'
+      : n === 0 ? 'Tap a date to open that session. Tick sessions to join or delete them.'
+      : n === 1 ? '1 session ticked. Delete removes it; tick another to join them.'
+      : `${n} sessions ticked. Join makes a new one and keeps the originals.`;
+  }
+  // Delete works on the ticked sessions. Like Reset and End it wants a second tap within 3 s (the viewer shows no confirm dialogs).
+  let delArm = null;
+  function disarmDelete() { clearTimeout(delArm); delArm = null; $('sessDel').textContent = 'Delete'; $('sessDel').classList.remove('arm'); }
+  function onDeleteTap() {
+    const ids = [...selected], n = ids.length;
+    if (!n) return;
+    if (delArm) { disarmDelete(); deleteSessions(ids); return; }
+    $('sessDel').textContent = 'Sure?'; $('sessDel').classList.add('arm');
+    $('sessNote').textContent = `Tap Sure? to delete the ${n === 1 ? 'ticked session' : n + ' ticked sessions'} for good.`;
+    delArm = setTimeout(() => { disarmDelete(); updateSelBtns(); }, 3000);
+  }
+
+  // ---------- The list's two figures about a session: its best 60 s recovery and its time in zone 3 and above ----------
+  // Worked out from the stored readings when the list is shown, by the rules of the Dashboard: a short gap is filled second
+  // by second, each step's time goes to the zone of the reading that ends it, and the same detector finds the recoveries.
+  // Kept in memory until the readings, or the settings the figures rest on, change. Nothing of it is stored.
+  const listStats = new Map();          // session id → { key, best, z3 }
+  const statsKey = (s) => [s.n, s.end, MAX_HR, LAB ? LAB.pts[1][0] : '', recCfg.drop, recCfg.climb, recCfg.minPct].join('|');
+  const fmtBest = (st) => st.best == null ? '–' : '−' + st.best;
+  const fmtZ3 = (st) => st.z3 == null ? '--' : fmtTime(st.z3);
+  function sessionStats(s) {            // null = not worked out yet
+    if (s.id === currentId && history.length) {                    // the one on the Dashboard: what the Dashboard has
+      const got = recs.filter(r => r.hrr60 != null).map(r => r.hrr60);
+      return { best: got.length ? Math.max(...got) : null, z3: LAB ? zoneSeconds[2] + zoneSeconds[3] + zoneSeconds[4] : null };
+    }
+    const had = listStats.get(s.id);
+    return had && had.key === statsKey(s) ? had : null;
+  }
+  function workOutStats(s) {
+    const out = { key: statsKey(s), best: null, z3: null };
+    let stored = null; try { stored = JSON.parse(lsGet(S_PRE + s.id) || 'null'); } catch (_) { }
+    if (stored && Array.isArray(stored.r) && typeof stored.t0 === 'number') {
+      const live = [recs, rec, recRows], from = LAB ? zones[2].min : null;      // the detector is lent out, and handed back below
+      let t = stored.t0, prevT = null, prevBpm = 0, last = null, z3 = 0;
+      const step = (bpm, at, est) => {
+        recStep(bpm, at, est);
+        if (last != null && from != null && bpm >= from && bpm < 999) { const dt = (at - last) / 1000; if (dt > 0 && dt <= MAX_GAP_SEC) z3 += dt; }
+        last = at;
+      };
+      try {
+        resetRecovery();
+        for (let i = 0; i < stored.r.length; i += 2) {
+          t += stored.r[i]; const bpm = stored.r[i + 1];
+          if (prevT != null) {
+            const gap = (t - prevT) / 1000;
+            if (gap > 5 && gap <= MAX_GAP_SEC) { const steps = Math.floor(gap); for (let k = 1; k < steps; k++) step(Math.round(prevBpm + (bpm - prevBpm) * (k / steps)), prevT + k * 1000, true); }
+          }
+          step(bpm, t, false); prevT = t; prevBpm = bpm;
+        }
+        const got = recs.filter(r => r.hrr60 != null).map(r => r.hrr60);
+        out.best = got.length ? Math.max(...got) : null; out.z3 = from == null ? null : z3;
+      } catch (err) { console.error('session figures', err); }
+      finally { [recs, rec, recRows] = live; }
+    }
+    listStats.set(s.id, out);
+    return out;
+  }
+  // The lines still showing "…" are worked out a few milliseconds at a time, so that a long list does not hold up the screen
+  let statsTimer = null;
+  function fillListStats() {
+    clearTimeout(statsTimer);
+    const todo = $('sessList').querySelectorAll('.srow[data-todo]');
+    if (!todo.length) return;
+    const byId = new Map(loadIndex().sessions.map(s => [s.id, s])), began = performance.now();
+    for (const row of todo) {
+      const s = byId.get(row.dataset.id), st = s && workOutStats(s);
+      row.removeAttribute('data-todo');
+      row.querySelector('[data-best]').textContent = st ? fmtBest(st) : '–';
+      row.querySelector('[data-z3]').textContent = st ? fmtZ3(st) : '--';
+      if (performance.now() - began > 12) { statsTimer = setTimeout(fillListStats, 0); return; }
+    }
   }
   // The three views. Sessions and Profile lie over the dashboard, under the tabs; a view that is already open is left as it is.
   function showTab(name) {            // 'dash', 'sess' or 'prof'
@@ -829,14 +922,19 @@
     if (loadSessionById(id)) { setCurrentInIndex(id); clearLive(); }
     closePanel();
   }
-  function deleteSession(id) {
-    const idx = loadIndex(), s = idx.sessions.find(s => s.id === id);
-    lsDel(S_PRE + id); lsSet(GONE_PRE + id, String((s && s.n) || 0));
-    idx.sessions = idx.sessions.filter(s => s.id !== id);
-    if (idx.current === id) idx.current = null;
+  function deleteSessions(ids) {
+    const idx = loadIndex();
+    for (const id of ids) {
+      const s = idx.sessions.find(s => s.id === id);
+      lsDel(S_PRE + id); lsSet(GONE_PRE + id, String((s && s.n) || 0));
+      if (idx.current === id) idx.current = null;
+      listStats.delete(id);
+    }
+    idx.sessions = idx.sessions.filter(s => !ids.includes(s.id));
     saveIndex(idx);
-    if (currentId === id) noSession();
+    if (ids.includes(currentId)) noSession();
     renderSessions();
+    $('sessNote').textContent = `Deleted ${ids.length === 1 ? '1 session' : ids.length + ' sessions'}.`;
   }
   function joinSelected() {
     const ids = sessionsSorted().filter(s => selected.has(s.id)).map(s => s.id).reverse(); // oldest first
@@ -857,22 +955,16 @@
     replay(merged, ivs);
     saveSession(); clearLive(); closePanel();
   }
-  $('sessList').addEventListener('click', (e) => {
-    const row = e.target.closest('.srow'); if (!row) return;
-    const id = row.dataset.id;
-    if (e.target.matches('[data-open]')) openSession(id);
-    else if (e.target.matches('[data-del]')) {
-      const b = e.target;
-      if (b.dataset.arm) { deleteSession(id); return; }
-      b.dataset.arm = '1'; b.textContent = 'Sure?'; b.classList.add('arm');
-      setTimeout(() => { delete b.dataset.arm; b.textContent = 'Delete'; b.classList.remove('arm'); }, 3000);
-    }
+  $('sessList').addEventListener('click', (e) => {              // a tap on a date opens that session
+    const b = e.target.closest('[data-open]');
+    if (b) openSession(b.closest('.srow').dataset.id);
   });
+  $('sessDel').addEventListener('click', onDeleteTap);
   $('sessList').addEventListener('change', (e) => {
     if (!e.target.matches('[data-sel]')) return;
     const id = e.target.closest('.srow').dataset.id;
     e.target.checked ? selected.add(id) : selected.delete(id);
-    updateJoinBtn();
+    disarmDelete(); updateSelBtns();                           // what Delete was asked to confirm has changed
   });
 
   // ---------- Formatting ----------
