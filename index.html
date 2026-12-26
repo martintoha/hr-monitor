@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Heart Rate Monitor</title>
-<meta name="claude:search" content="A live heart-rate training dashboard that connects to a Bluetooth chest strap. Shows the current BPM in large zone-coloured digits, a scrolling chart, interval timing, time in each heart-rate zone and estimated calories. Each effort peak is found automatically and the heart-rate recovery after it is drawn on the chart, with the drop at 60 and 120 seconds. Saved sessions can be reopened, joined, and copied to another device or browser.">
+<meta name="claude:search" content="A live heart-rate training dashboard that connects to a Bluetooth chest strap. Shows the current BPM in large zone-coloured digits, a scrolling chart, interval timing, time in each heart-rate zone and estimated calories. Each effort peak is found automatically and the heart-rate recovery after it is drawn on the chart, with the drop at 60 and 120 seconds. Two tabs switch between the live monitor and the list of saved sessions, which can be reopened, joined, and copied to another device or browser.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -129,12 +129,16 @@
   .sess { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; flex-direction: column; gap: 0.6rem; padding: 0.8rem; font-family: var(--sans); }
   .sess-head { display: flex; justify-content: space-between; align-items: center; font-size: 1.1rem; font-weight: 700; }
   .sess-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.4rem; }
-  .srow { display: grid; grid-template-columns: auto 1fr auto auto; gap: 0.5rem; align-items: center; padding: 0.45rem 0.5rem; border: 1px solid var(--line); border-radius: 10px; }
-  .srow.cur { border-color: var(--blue); }
+  #sessList { gap: 0; }
+  /* one line per session: tick box, date, duration, kcal, Open, Delete. Fixed columns, so nothing wraps and no button moves. */
+  .srow { display: grid; grid-template-columns: 1.1rem minmax(0, 1fr) 3.9rem 2.8rem 3.2rem 3.9rem; gap: 0.4rem; align-items: center; padding: 0.22rem 0.2rem; border-bottom: 1px solid var(--track); white-space: nowrap; }
+  .srow.shd { position: sticky; top: 0; z-index: 1; background: var(--bg); padding-top: 0; font-size: 0.58rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink); border-bottom-color: var(--line); }
+  .srow .r { text-align: right; }
+  .srow.cur .sname { color: var(--blue); }             /* the session on the Live Monitor tab */
   .srow input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--blue); }
-  .srow .sname { font-weight: 600; font-size: 0.9rem; }
-  .srow .badge { font-size: 0.6rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--blue); margin-left: 0.4rem; }
-  .srow .sstats { font-family: var(--mono); font-size: 0.72rem; color: var(--num); font-variant-numeric: tabular-nums; margin-top: 0.15rem; }
+  .srow .sname { font-weight: 600; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; }
+  .srow .snum { font-family: var(--mono); font-size: 0.8rem; color: var(--num); font-variant-numeric: tabular-nums; text-align: right; }
+  .srow .btn { padding-left: 0; padding-right: 0; }    /* the buttons fill their columns */
   .sess-empty { font-size: 0.9rem; color: var(--num); padding: 1rem 0.2rem; }
   .sess-foot { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; }
   .sess-note { font-size: 0.72rem; color: var(--num); }
@@ -161,9 +165,23 @@
   .rec-cfg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6rem; flex: 0 0 auto; }
   .rec-cfg label { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; font-size: 0.56rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink); text-align: center; }
   .rec-cfg .ctl-input { width: 3rem; text-align: center; }
+  /* Tabs: Live Monitor / Sessions. They lie in the empty band above the big number, so no row of the live view moves. */
+  .tabs { position: fixed; top: env(safe-area-inset-top, 0px); left: 0; right: 0; z-index: 55; height: 1.6rem; display: flex; justify-content: center; gap: 1.2rem; background: var(--bg); }
+  .tabs.sess-open { top: max(env(safe-area-inset-top, 0px), var(--bar-h, 0px)); }   /* under the storage warning, if it shows */
+  .tab { border: none; border-bottom: 2px solid transparent; background: none; cursor: pointer; padding: 0 0.7rem; font: 600 0.72rem var(--sans); letter-spacing: 0.1em; text-transform: uppercase; color: #555; }
+  .tab.on { color: var(--ink); border-bottom-color: var(--blue); }
+  .tab:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+  /* the Sessions view: everything under the tabs. It starts 1px behind them, so that no hairline of the live view shows between the two. */
+  #sessPanel { top: calc(max(env(safe-area-inset-top, 0px), var(--bar-h, 0px)) + 1.6rem - 1px); padding-top: calc(0.6rem + 1px); }
+  #recPanel { z-index: 56; }           /* a full overlay with its own Close: over the tabs */
+  .store-bar { cursor: pointer; }      /* in the live view it covers the tabs; a tap on it opens Sessions */
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 <div class="store-bar" id="storeBar" role="alert" hidden></div>
+<div class="tabs" id="tabs" role="tablist">
+  <button class="tab on" id="tabLive" type="button" role="tab" aria-selected="true">Live Monitor</button>
+  <button class="tab" id="tabSess" type="button" role="tab" aria-selected="false">Sessions</button>
+</div>
 <div class="card">
 
   <div class="bpm-display">
@@ -211,7 +229,6 @@
     <div class="grp">
       <button class="btn btn-reset btn-sm" id="resetBtn" type="button">Reset</button>
       <button class="btn btn-reset btn-sm" id="endBtn" type="button" disabled>End</button>
-      <button class="btn btn-reset btn-sm" id="sessBtn" type="button">Sessions</button>
     </div>
     <div class="grp">
       <button class="btn btn-interval btn-sm" id="intervalBtn" type="button">Interval</button>
@@ -266,7 +283,7 @@
 
   <div class="foot">
     <span class="note"><span id="labNote"></span>sessions saved in this browser — use Back up</span>
-    <span class="ver"><span>v2.26</span></span>
+    <span class="ver"><span>v2.27</span></span>
   </div>
 
   <div class="no-bt-msg" id="noBtMsg" hidden>
@@ -277,12 +294,10 @@
 
 <div class="sess" id="sessPanel" hidden>
   <div class="sess-head">
-    <span>Sessions</span>
     <div class="grp">
       <button class="btn btn-connect btn-sm" id="sessBackup" type="button">Back up</button>
       <button class="btn btn-interval btn-sm" id="sessExport" type="button">Copy all</button>
       <button class="btn btn-interval btn-sm" id="sessImport" type="button">Import</button>
-      <button class="btn btn-reset btn-sm" id="sessClose" type="button">Close</button>
     </div>
   </div>
   <div class="imp" id="impBox" hidden>
@@ -410,9 +425,11 @@
   const store = { map: new Map(), db: null, failed: false, lost: new Set() };   // lost: what could not be written, tried again every 5 s
   function storeWarn(msg) {
     store.failed = true; dirty = true;
-    $('storeBar').textContent = msg; $('storeBar').hidden = false;
+    $('storeBar').textContent = msg; $('storeBar').hidden = false; barHeight();
   }
-  function storeOk() { if (store.failed && !store.lost.size) { store.failed = false; $('storeBar').hidden = true; } }
+  function storeOk() { if (store.failed && !store.lost.size) { store.failed = false; $('storeBar').hidden = true; barHeight(); } }
+  // how much room the warning takes: the Sessions view and its tabs start below it
+  function barHeight() { try { document.documentElement.style.setProperty('--bar-h', ($('storeBar').hidden ? 0 : $('storeBar').offsetHeight) + 'px'); } catch (_) { } }
   const FULL_MSG = 'Not saving: storage is full or blocked. Tap Sessions → Back up now, then delete old sessions.';
   function lsGet(k) { const v = store.map.get(k); return v == null ? null : v; }
   function lsSet(k, v) {
@@ -529,8 +546,6 @@
     const kcal = kcalKnown() ? Math.round(totalCalories) : old && old.n === n ? old.kcal : null;
     const meta = { id: currentId, name: currentName, start: t0, end: lastT, n, dur: recordedMs,
                    avg: countBpm ? Math.round(sumBpm / countBpm) : 0, kcal, nInt: intervals.length };
-    const got = recs.filter(x => x.hrr60 != null);            // recoveries with a 60 s value: how many, and their mean
-    meta.nRec = got.length; meta.hrr = got.length ? Math.round(got.reduce((a, x) => a + x.hrr60, 0) / got.length) : null;
     if (i >= 0) idx.sessions[i] = meta; else idx.sessions.push(meta);
     idx.current = currentId; idx.ended = ended;
     if (saveIndex(idx)) dirty = false;
@@ -667,13 +682,13 @@
     renderInfo();
     const list = sessionsSorted(), isCur = (s) => s.id === currentId && !ended; selected.clear(); updateJoinBtn();
     if (!list.length) { $('sessList').innerHTML = '<div class="sess-empty">No saved sessions yet. One is created automatically when the first heart-rate reading arrives.</div>'; return; }
-    $('sessList').innerHTML = list.map(s => `
+    const head = '<div class="srow shd"><span></span><span>Date</span><span class="r">Duration</span><span class="r">kcal</span><span></span><span></span></div>';
+    $('sessList').innerHTML = head + list.map(s => `
       <div class="srow${isCur(s) ? ' cur' : ''}" data-id="${esc(s.id)}">
         <input type="checkbox" data-sel aria-label="Select session">
-        <div>
-          <div class="sname">${esc(s.name)}${isCur(s) ? '<span class="badge">current</span>' : ''}</div>
-          <div class="sstats">${fmtElapsed(s.dur || 0).slice(0, -2)} · avg\u00a0${esc(s.avg || '--')} · ${esc(s.kcal ?? '--')}\u00a0kcal · ${esc(s.nInt || 0)}\u00a0int${s.nRec > 0 && s.hrr > 0 ? ` · HRR60\u00a0−${Math.round(s.hrr)}\u00a0×${Math.round(s.nRec)}` : ''}</div>
-        </div>
+        <span class="sname">${esc(s.name)}</span>
+        <span class="snum">${fmtElapsed(s.dur || 0).slice(0, -2)}</span>
+        <span class="snum">${esc(s.kcal ?? '--')}</span>
         <button class="btn btn-interval btn-sm" data-open type="button"${isCur(s) || connected ? ' disabled' : ''}>Open</button>
         <button class="btn btn-reset btn-sm" data-del type="button">Delete</button>
       </div>`).join('');
@@ -682,9 +697,14 @@
     $('sessJoin').disabled = selected.size < 2 || connected;   // the readings coming in would go into the other session
     $('sessNote').textContent = connected ? 'Recording. Tap Disconnect or End to open others.' : selected.size < 2 ? 'Tick two or more sessions to join them into one.' : `Join ${selected.size} sessions into a new one (the originals are kept).`;
   }
-  function openPanel() { renderSessions(); $('sessPanel').hidden = false; }
+  function syncTabs() {
+    const s = !$('sessPanel').hidden;
+    $('tabSess').classList.toggle('on', s); $('tabLive').classList.toggle('on', !s); $('tabs').classList.toggle('sess-open', s);
+    $('tabSess').setAttribute('aria-selected', s); $('tabLive').setAttribute('aria-selected', !s);
+  }
+  function openPanel() { renderSessions(); $('sessPanel').hidden = false; syncTabs(); }
   function refreshPanel() { if (!$('sessPanel').hidden) renderSessions(); }
-  function closePanel() { hideBox(); $('sessPanel').hidden = true; }
+  function closePanel() { hideBox(); $('sessPanel').hidden = true; syncTabs(); }
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // ---------- Copy all / Import: move sessions between copies of the app (each address has its own storage) ----------
@@ -1779,6 +1799,7 @@
   document.addEventListener('click', stayAwake, true);
   document.addEventListener('pointerdown', () => { awakeUntil = Date.now() + AWAKE_MS; }, { capture: true, passive: true });   // scrolling counts, too
   window.addEventListener('resize', resizeCanvas);
+  window.addEventListener('resize', barHeight);
   // on a computer the hint above the boxes can make a scroll bar come or go
   new ResizeObserver(() => { if (canvas.width !== Math.round(canvas.clientWidth * (window.devicePixelRatio || 1))) resizeCanvas(); }).observe(canvas);
 
@@ -1787,8 +1808,9 @@
   confirmTap('resetBtn', 'save and start over', archiveCurrent);
   confirmTap('endBtn', 'save and end session', endSession);
   confirmTap('discBtn', 'disconnect', disconnect);
-  $('sessBtn').addEventListener('click', openPanel);
-  $('sessClose').addEventListener('click', closePanel);
+  $('tabLive').addEventListener('click', closePanel);
+  $('tabSess').addEventListener('click', () => { if ($('sessPanel').hidden) openPanel(); });
+  $('storeBar').addEventListener('click', openPanel);         // in the live view the warning covers the tabs
   $('sessJoin').addEventListener('click', joinSelected);
   $('intervalBtn').addEventListener('click', () => startInterval(0));
   $('auto8Btn').addEventListener('click', () => startInterval(8));
