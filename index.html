@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Heart Rate Monitor</title>
-<meta name="claude:search" content="A live heart-rate training dashboard that connects to a Bluetooth chest strap. Shows the current BPM in large zone-coloured digits, a scrolling chart, interval timing, time in each heart-rate zone and estimated calories. Saved sessions can be reopened, joined, and copied to another device or browser.">
+<meta name="claude:search" content="A live heart-rate training dashboard that connects to a Bluetooth chest strap. Shows the current BPM in large zone-coloured digits, a scrolling chart, interval timing, time in each heart-rate zone and estimated calories. Each effort peak is found automatically and the heart-rate recovery after it is drawn on the chart, with the drop at 60 and 120 seconds. Saved sessions can be reopened, joined, and copied to another device or browser. A simulated session can be played as a demo.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -144,6 +144,23 @@
   .imp { display: flex; flex-direction: column; gap: 0.4rem; }
   .imp textarea { width: 100%; font: 0.72rem var(--mono); border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem; resize: vertical; }
   .imp input[type=file] { font-size: 0.72rem; max-width: 12rem; }
+  /* Recoveries panel (overlay; opened from the chip at the chart's bottom-left) */
+  .rec-sum { font-family: var(--mono); font-size: 0.8rem; color: var(--num); font-variant-numeric: tabular-nums; flex: 0 0 auto; }
+  .rec-bars { position: relative; display: flex; align-items: flex-end; gap: 0.3rem; height: 4rem; margin-top: 1rem; padding: 0 0.2rem; border-bottom: 1.5px solid var(--line); flex: 0 0 auto; }
+  .rec-bars .bar { position: relative; flex: 1 1 0; max-width: 1.8rem; min-height: 2px; border-radius: 3px 3px 0 0; }
+  .rec-bars .bar b { position: absolute; top: -0.95rem; left: 50%; transform: translateX(-50%); font: 600 0.62rem var(--mono); color: var(--num); }
+  .rec-bars .goal { position: absolute; left: 0; right: 0; height: 0; border-top: 1.5px dashed var(--green); pointer-events: none; }
+  .rec-bars .goal span { position: absolute; right: 0; bottom: 0.1rem; font: 600 0.55rem var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--green); }
+  .rtab { gap: 0; font-family: var(--mono); font-size: 0.8rem; font-variant-numeric: tabular-nums; color: var(--num); }
+  .rline { display: grid; grid-template-columns: 1.5rem 3.3rem 2.6rem 3.1rem 3.1rem 2.9rem 1fr; gap: 0.3rem; padding: 0.3rem 0.2rem; border-bottom: 1px solid var(--track); align-items: baseline; }
+  .rline.hd { font-family: var(--sans); font-size: 0.58rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink); }
+  .rline .ok { color: #15803d; font-weight: 700; }
+  .rline .lo { color: #b45309; font-weight: 700; }
+  .rline .na { color: #4b5563; }
+  .rtab .sess-empty { font-family: var(--sans); }
+  .rec-cfg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6rem; flex: 0 0 auto; }
+  .rec-cfg label { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; font-size: 0.56rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink); text-align: center; }
+  .rec-cfg .ctl-input { width: 3rem; text-align: center; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 <div class="store-bar" id="storeBar" role="alert" hidden></div>
@@ -249,7 +266,7 @@
 
   <div class="foot">
     <span class="note"><span id="labNote"></span>sessions saved in this browser — use Back up</span>
-    <span class="ver"><span>v2.24</span></span>
+    <span class="ver"><span>v2.25</span></span>
   </div>
 
   <div class="no-bt-msg" id="noBtMsg" hidden>
@@ -283,6 +300,26 @@
     <span class="sess-note" id="sessNote">Tick two or more sessions to join them into one.</span>
     <button class="btn btn-interval btn-sm" id="sessJoin" type="button" disabled>Join selected</button>
   </div>
+</div>
+
+<div class="sess" id="recPanel" hidden>
+  <div class="sess-head">
+    <span>Recoveries</span>
+    <div class="grp">
+      <button class="btn btn-interval btn-sm" id="demoBtn" type="button">Play demo</button>
+      <button class="btn btn-reset btn-sm" id="recClose" type="button">Close</button>
+    </div>
+  </div>
+  <div class="rec-sum" id="recSum"></div>
+  <div class="rec-bars" id="recBars"></div>
+  <div class="sess-list rtab" id="recList"></div>
+  <div class="rec-cfg">
+    <label><input id="recTarget" data-saved type="number" inputmode="numeric" min="5" max="80" class="ctl-input">Goal at 60 s, bpm</label>
+    <label><input id="recDrop" data-saved type="number" inputmode="numeric" min="5" max="30" class="ctl-input">Fall that marks a peak</label>
+    <label><input id="recClimb" data-saved type="number" inputmode="numeric" min="0" max="60" class="ctl-input">Climb before it</label>
+    <label><input id="recMinPct" data-saved type="number" inputmode="numeric" min="40" max="95" class="ctl-input">Lowest peak, % of max</label>
+  </div>
+  <div class="sess-note" id="recHelp"></div>
 </div>
 
 <script>
@@ -359,10 +396,19 @@
   let zoneSeconds, mafSeconds, lastZoneTime, recordedMs, lastT;
   let device = null, server = null, hrChar = null, connected = false, deviceLabel = 'HRM Device: Not Connected';
   let wakeLock = null, videoEl = null, battTimer = null, dirty = false;
+  let demo = null;                  // set while the simulated session is playing
+  const isLive = () => connected || !!demo;
+  // Bluetooth can be missing (the browser), or present but switched off for this frame (a page shown inside another page)
+  const btOk = (() => {
+    if (!navigator.bluetooth) return false;
+    try { const fp = document.featurePolicy; if (fp && fp.features().includes('bluetooth') && !fp.allowsFeature('bluetooth')) return false; } catch (_) { }
+    return true;
+  })();
   function resetDerived() {
     minBpm = Infinity; maxBpm = -Infinity; sumBpm = 0; countBpm = 0;
     totalCalories = 0; baselineCalories = 0; lastCalTime = null;
     zoneSeconds = [0, 0, 0, 0, 0]; mafSeconds = 0; lastZoneTime = null; recordedMs = 0; lastT = null;
+    resetRecovery();
   }
   function clearState() { resetDerived(); history = []; intervals = []; activeInterval = null; }
 
@@ -494,6 +540,8 @@
     const kcal = kcalKnown() ? Math.round(totalCalories) : old && old.n === n ? old.kcal : null;
     const meta = { id: currentId, name: currentName, start: t0, end: lastT, n, dur: recordedMs,
                    avg: countBpm ? Math.round(sumBpm / countBpm) : 0, kcal, nInt: intervals.length };
+    const got = recs.filter(x => x.hrr60 != null);            // recoveries with a 60 s value: how many, and their mean
+    meta.nRec = got.length; meta.hrr = got.length ? Math.round(got.reduce((a, x) => a + x.hrr60, 0) / got.length) : null;
     if (i >= 0) idx.sessions[i] = meta; else idx.sessions.push(meta);
     idx.current = currentId; idx.ended = ended;
     if (saveIndex(idx)) dirty = false;
@@ -586,6 +634,7 @@
   function openIfNone() { closeIfOver(); if (!currentId) startNewSession(); }
   // Close the session being recorded (it stays in the list) and clear the screen
   function archiveCurrent() {
+    if (demo) { stopDemo(); return; }
     finishInterval(); saveSession();
     noSession();
     setCurrentInIndex(null);
@@ -597,6 +646,7 @@
   // End: finish the session and disconnect the strap. The result stays on the screen; the next connection starts a new session
   // (opening this one again in the Sessions list takes the End back).
   async function endSession() {
+    if (demo) { stopDemo(); return; }
     if (!history.length || ended) return;
     flushPackets(); finishInterval();
     ended = true; saveSession(); refreshAll();
@@ -635,7 +685,7 @@
         <input type="checkbox" data-sel aria-label="Select session">
         <div>
           <div class="sname">${esc(s.name)}${isCur(s) ? '<span class="badge">current</span>' : ''}</div>
-          <div class="sstats">${fmtElapsed(s.dur || 0).slice(0, -2)} · avg ${s.avg || '--'} · ${s.kcal ?? '--'} kcal · ${s.nInt || 0} int</div>
+          <div class="sstats">${fmtElapsed(s.dur || 0).slice(0, -2)} · avg\u00a0${esc(s.avg || '--')} · ${esc(s.kcal ?? '--')}\u00a0kcal · ${esc(s.nInt || 0)}\u00a0int${s.nRec > 0 && s.hrr > 0 ? ` · HRR60\u00a0−${Math.round(s.hrr)}\u00a0×${Math.round(s.nRec)}` : ''}</div>
         </div>
         <button class="btn btn-interval btn-sm" data-open type="button"${isCur(s) || connected ? ' disabled' : ''}>Open</button>
         <button class="btn btn-reset btn-sm" data-del type="button">Delete</button>
@@ -772,6 +822,7 @@
   });
   function openSession(id) {
     if (connected || (id === currentId && !ended)) return;
+    if (demo) stopDemo(false);
     if (currentId && history.length) saveSession();
     if (loadSessionById(id)) { setCurrentInIndex(id); clearLive(); }
     closePanel();
@@ -788,6 +839,7 @@
   function joinSelected() {
     const ids = sessionsSorted().filter(s => selected.has(s.id)).map(s => s.id).reverse(); // oldest first
     if (ids.length < 2 || connected) return;
+    if (demo) stopDemo(false);
     if (currentId && history.length) saveSession();
     const readings = [], ivs = [];
     for (const id of ids) {
@@ -829,7 +881,7 @@
     const s = Math.floor((t % 60000) / 1000), d = Math.floor((t % 1000) / 100);
     return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${d}`;
   }
-  const liveElapsedMs = () => recordedMs + (connected && lastT != null ? Math.min(Date.now() - lastT, MAX_GAP_SEC * 1000) : 0);
+  const liveElapsedMs = () => recordedMs + (isLive() && lastT != null ? Math.min(Date.now() - lastT, MAX_GAP_SEC * 1000) : 0);
 
   // ---------- Zone table ----------
   function zoneRow(label, color, pctText, rangeText, sec, total, hrLo, hrHi) {
@@ -871,6 +923,7 @@
     $('endBtn').disabled = ended || !history.length;
     renderZoneTable();
     drawSparkline();
+    if (!$('recPanel').hidden) renderRecPanel();
   }
   function refreshLive(bpm, now) {
     const zone = getZone(bpm), pct = MAX_HR == null ? '--' : Math.round((bpm / MAX_HR) * 100);
@@ -1015,7 +1068,7 @@
     ctx.clearRect(0, 0, w, h);
     const plotW = w - Y_AXIS_WIDTH - RIGHT_PAD, plotH = h - X_AXIS_HEIGHT, endX = Y_AXIS_WIDTH + plotW;
     const now = Date.now();
-    const edgeT = (connected || !history.length) ? now : history[history.length - 1].t;   // right edge: now while live, else the last reading
+    const edgeT = (isLive() || !history.length) ? now : history[history.length - 1].t;   // right edge: now while live, else the last reading
     const spanSec = history.length ? (edgeT - history[0].t) / 1000 : 0;
     const WIN = Math.max(WINDOW_SEC, Math.ceil(spanSec / 60) * 60 + 60);
     const tickSec = WIN <= 5400 ? 900 : WIN <= 10800 ? 1800 : WIN <= 43200 ? 3600 : 21600;
@@ -1029,6 +1082,33 @@
     }
     const range = hi - lo || 1;
     const yOf = (v) => plotH - ((v - lo) / range) * plotH;
+
+    // ---- helpers for the recovery drawings ----
+    recHit = [];
+    const REC_INK = '#1f2937';
+    const rr = (x, y, bw, bh, rad) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, bw, bh, rad); else ctx.rect(x, y, bw, bh); };
+    const seg = (x1, y1, x2, y2) => { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); };
+    const dot = (x, y, rad, fill) => { ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.setLineDash([]); ctx.stroke(); };
+    let chipRight = Y_AXIS_WIDTH;
+    // Summary chip at the bottom-left: the way into the Recoveries panel
+    const drawRecChip = () => {
+      const got = recs.filter(r => r.hrr60 != null);
+      const txt = got.length ? `Recoveries ×${got.length} · avg −${Math.round(got.reduce((a, r) => a + r.hrr60, 0) / got.length)} ›` : 'Recoveries ›';
+      ctx.font = `600 10px ${SANS}`; ctx.textAlign = 'left';
+      const tw = ctx.measureText(txt).width, x = Y_AXIS_WIDTH + 5, y = plotH - 21, bw = tw + 14, bh = 17;
+      ctx.fillStyle = 'rgba(255,255,255,0.92)'; rr(x, y, bw, bh, 8.5); ctx.fill();
+      ctx.strokeStyle = '#cfd4dd'; ctx.lineWidth = 1; ctx.setLineDash([]); ctx.stroke();
+      ctx.fillStyle = '#111'; ctx.fillText(txt, x + 7, y + 12);
+      chipRight = x + bw;
+      recHit.push({ x: x - 8, y: y - 14, w: bw + 20, h: bh + 26 });
+    };
+    const drawDemoTag = () => {
+      if (!demo) return;
+      ctx.font = `700 9px ${SANS}`; ctx.textAlign = 'right';
+      const txt = 'SIMULATED', tw = ctx.measureText(txt).width;
+      ctx.fillStyle = 'rgba(255,255,255,0.92)'; rr(w - tw - 14, 3, tw + 10, 14, 7); ctx.fill();
+      ctx.fillStyle = '#555'; ctx.fillText(txt, w - 9, 13);
+    };
 
     // Y gridlines
     ctx.font = `11px ${MONO}`; ctx.textAlign = 'right';
@@ -1065,7 +1145,7 @@
     ctx.textAlign = 'center'; ctx.font = `10px ${MONO}`;
     for (let s = WIN % tickSec; s <= WIN; s += tickSec) {
       const x = Y_AXIS_WIDTH + (s / WIN) * plotW, minsAgo = Math.round((WIN - s) / 60);
-      const label = minsAgo === 0 ? (connected ? 'now' : 'end') : minsAgo >= 120 ? `-${Math.round(minsAgo / 60)}h` : `-${minsAgo}m`;
+      const label = minsAgo === 0 ? (isLive() ? 'now' : 'end') : minsAgo >= 120 ? `-${Math.round(minsAgo / 60)}h` : `-${minsAgo}m`;
       ctx.fillStyle = '#666'; ctx.fillText(label, x, h - 5);
       ctx.strokeStyle = '#eaecf0'; ctx.lineWidth = 1; ctx.setLineDash([3, 5]);
       ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, plotH); ctx.stroke(); ctx.setLineDash([]);
@@ -1074,7 +1154,7 @@
     ctx.save(); ctx.translate(10, plotH / 2); ctx.rotate(-Math.PI / 2);
     ctx.textAlign = 'center'; ctx.fillStyle = '#777'; ctx.font = `10px ${SANS}`; ctx.fillText('BPM', 0, 0); ctx.restore();
 
-    if (history.length < 2) return;
+    if (history.length < 2) { try { drawRecChip(); drawDemoTag(); } catch (_) { } return; }
 
     // Split into runs; a gap longer than MAX_GAP_SEC is a break and stays blank
     const runs = []; let run = [0];
@@ -1128,8 +1208,131 @@
       ctx.fillText(`max ${iv.max || 0}`, cx, yBase + 26);
       const endLbl = iv.endBpm == null ? (history.length ? history[history.length - 1].bpm : '–') : iv.endBpm;
       ctx.fillText(`${iv.startBpm || '–'}→${endLbl}`, cx, yBase + 38);
-      if (iv.hrr != null) { ctx.fillStyle = iv.hrr >= 12 ? C.lime : C.amber; ctx.fillText(`HRR60 −${iv.hrr}`, cx, yBase + 50); }
+      // the interval's own HRR60 (from when it ended) is shown only if no automatic peak was found at its end
+      if (iv.hrr != null && !recs.some(r => !r.gap && Math.abs(r.t - iv.endT) <= 45000)) {
+        ctx.fillStyle = iv.hrr >= 12 ? C.lime : C.amber; ctx.fillText(`HRR60 −${iv.hrr}`, cx, yBase + 50);
+      }
     });
+
+    try {   // drawn last, and never allowed to stop the chart itself
+    // ---- Recoveries: a bracket from each peak down to the heart rate 60 s later; the drop is written in lanes along the bottom ----
+    drawRecChip();
+    const lanes = [chipRight, chipRight, Y_AXIS_WIDTH];
+    for (const r of recs) {
+      const xa = timeToX(r.t), yp = yOf(r.peak);
+      if (r.gap) { dot(xa, yp, 2.5, '#9ca3af'); continue; }
+      // The bracket is dark so it stands apart from the trace, whose colour follows the zone; the dot and the number carry the verdict.
+      let xb, yv, col, dotCol, txtCol, label;
+      if (r.hrr60 != null) {                                       // measured: green at or past the goal, amber short of it
+        const good = r.hrr60 >= recCfg.target;
+        xb = timeToX(r.t + 60000); yv = yOf(r.v60); col = REC_INK; dotCol = good ? C.lime : C.amber; txtCol = good ? '#15803d' : '#b45309'; label = `−${r.hrr60}`;
+      } else if (!r.done && isLive()) {                            // happening now: grows with the fall
+        xb = timeToX(r.curT); yv = yOf(r.cur); col = REC_INK; dotCol = txtCol = C.red; label = `↓${Math.max(0, Math.round(r.peak - r.cur))}`;
+      } else {                                                     // cut short: the drop reached before the heart rate turned back up
+        xb = timeToX(r.lowT); yv = yOf(r.low); col = dotCol = '#8b93a1'; txtCol = '#4b5563'; label = `↓${Math.round(r.peak - r.low)}`;
+      }
+      const path = () => { ctx.beginPath(); ctx.moveTo(xa, yp); ctx.lineTo(xb, yp); ctx.lineTo(xb, yv); ctx.moveTo(xb - 3.5, yv); ctx.lineTo(xb + 3.5, yv); };
+      ctx.setLineDash([]); ctx.lineJoin = 'miter'; ctx.lineCap = 'butt';
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 4; path(); ctx.stroke();
+      ctx.strokeStyle = col; ctx.lineWidth = 2; path(); ctx.stroke();
+      if (r.tMaf != null && MAF_HR != null && MAF_HR >= lo && MAF_HR <= hi) dot(timeToX(r.t + r.tMaf * 1000), yOf(MAF_HR), 2.2, C.teal);
+      dot(xa, yp, 3.2, dotCol);
+      ctx.font = `700 10px ${MONO}`; ctx.textAlign = 'center';
+      const tw = ctx.measureText(label).width, cx = clamp(xb, Y_AXIS_WIDTH + tw / 2 + 2, w - tw / 2 - 2);
+      const li = lanes.findIndex(right => cx - tw / 2 >= right + 3);
+      if (li < 0) continue;                                        // no room: the bracket alone marks it
+      lanes[li] = cx + tw / 2;
+      const ly = plotH - 6 - li * 12;
+      if (ly - 11 > yv + 5) { ctx.strokeStyle = txtCol + '99'; ctx.lineWidth = 1; ctx.setLineDash([1, 3]); seg(xb, yv + 5, xb, ly - 11); ctx.setLineDash([]); }
+      ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.strokeText(label, cx, ly);
+      ctx.fillStyle = txtCol; ctx.fillText(label, cx, ly);
+    }
+
+    // ---- Live recovery view: the latest peak zoomed in, from the moment it is confirmed until 150 s after it ----
+    const lr = recs[recs.length - 1];
+    if (isLive() && lr && !lr.gap && now <= (lr.resumed ? lr.resumeT + 15000 : lr.t + 150000)) {
+      const r = lr, peak = r.peak, good = r.hrr60 != null && r.hrr60 >= recCfg.target;
+      const iw = clamp(plotW * 0.5, 150, 220), ih = clamp(plotH * 0.46, 104, 150);
+      const ix = Y_AXIS_WIDTH + 6, iy = clamp(MAX_HR != null && MAX_HR >= lo && MAX_HR <= hi ? yOf(MAX_HR) + 5 : 6, 4, Math.max(4, plotH - ih - 26));
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.16)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
+      ctx.fillStyle = 'rgba(255,255,255,0.97)'; rr(ix, iy, iw, ih, 8); ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = '#cfd4dd'; ctx.lineWidth = 1; ctx.setLineDash([]); rr(ix, iy, iw, ih, 8); ctx.stroke();
+      recHit.push({ x: ix, y: iy, w: iw, h: ih });
+
+      // header: which recovery, the peak it started from, and the time since
+      const clock = fmtTime(Math.max(0, (now - r.t) / 1000));
+      ctx.textAlign = 'right'; ctx.fillStyle = '#111'; ctx.font = `700 10px ${MONO}`;
+      ctx.fillText(clock, ix + iw - 8, iy + 13);
+      const room = iw - 22 - ctx.measureText(clock).width;
+      ctx.textAlign = 'left'; ctx.fillStyle = '#000'; ctx.font = `700 9px ${SANS}`;
+      let title = `RECOVERY ${r.num} · PEAK ${Math.round(peak)}`;
+      if (ctx.measureText(title).width > room) title = `REC ${r.num} · PEAK ${Math.round(peak)}`;
+      ctx.fillText(title, ix + 8, iy + 13);
+
+      // the 60 s and 120 s marks: counting until each is reached, then fixed
+      const cw = (iw - 16) / 2;
+      const cell = (i, txt, color, cap) => {
+        const x = ix + 8 + cw * i;
+        ctx.textAlign = 'left'; ctx.fillStyle = color; ctx.font = `700 20px ${MONO}`; ctx.fillText(txt, x, iy + 36);
+        ctx.fillStyle = '#000'; ctx.font = `600 8px ${SANS}`; ctx.fillText(cap, x + 1, iy + 47);
+      };
+      const falling = `↓${Math.max(0, Math.round(peak - r.cur))}`;
+      if (r.hrr60 != null) {
+        cell(0, `−${r.hrr60}`, good ? '#15803d' : '#b45309', '60 S');
+        if (r.hrr120 != null) cell(1, `−${r.hrr120}`, '#111', '120 S');
+        else if (!r.done && r.v120 == null) cell(1, falling, C.red, 'NOW → 120 S');
+        else cell(1, '–', '#6b7280', '120 S');
+      } else if (!r.done) {
+        cell(0, falling, C.red, 'NOW → 60 S'); cell(1, '–', '#6b7280', '120 S');
+      } else {
+        cell(0, `↓${Math.round(peak - r.low)}`, '#4b5563', `IN ${Math.round((r.lowT - r.t) / 1000)} S, THEN BACK UP`);
+      }
+
+      // the fall itself: 12 s before the peak to 126 s after
+      const gx0 = ix + 8, gx1 = ix + iw - 8, gy0 = iy + 56, gy1 = iy + ih - 17;
+      const tx = (t) => gx0 + (((t - r.t) / 1000 + 12) / 138) * (gx1 - gx0);
+      let i0 = history.length - 1; while (i0 > 0 && history[i0 - 1].t >= r.t - 12000) i0--;
+      let vmin = peak - recCfg.target - 4;
+      for (let i = i0; i < history.length && history[i].t <= r.t + 126000; i++) if (history[i].bpm < vmin) vmin = history[i].bpm;
+      vmin -= 2;
+      const vmax = peak + 3, vy = (v) => clamp(gy1 - ((v - vmin) / (vmax - vmin)) * (gy1 - gy0), gy0, gy1);
+      ctx.font = `600 8px ${SANS}`; ctx.lineWidth = 1;
+      ctx.strokeStyle = '#d1d5db'; ctx.setLineDash([1, 3]); seg(gx0, vy(peak), gx1, vy(peak));
+      if (MAF_HR != null && MAF_HR > vmin && MAF_HR < vmax) {
+        ctx.strokeStyle = C.teal; ctx.setLineDash([3, 3]); seg(gx0, vy(MAF_HR), gx1, vy(MAF_HR));
+        ctx.fillStyle = '#0f766e'; ctx.textAlign = 'left'; ctx.fillText('MAF', gx0, vy(MAF_HR) - 2);
+      }
+      const x60 = tx(r.t + 60000), x120 = tx(r.t + 120000);
+      ctx.strokeStyle = '#9ca3af'; ctx.setLineDash([2, 3]); seg(x60, gy0, x60, gy1); seg(x120, gy0, x120, gy1);
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#333'; ctx.textAlign = 'left'; ctx.fillText('60s', x60 + 4, vy(peak) + 10);
+      ctx.textAlign = 'right'; ctx.fillText('120s', x120 - 4, vy(peak) + 10);
+      ctx.strokeStyle = '#15803d'; ctx.lineWidth = 2; seg(x60 - 5, vy(peak - recCfg.target), x60 + 5, vy(peak - recCfg.target));   // the goal
+      ctx.beginPath(); let px = tx(r.t), py = vy(peak), pen = false;
+      for (let i = i0; i < history.length && history[i].t <= r.t + 126000; i++) {
+        px = tx(history[i].t); py = vy(history[i].bpm);
+        if (pen) ctx.lineTo(px, py); else { ctx.moveTo(px, py); pen = true; }
+      }
+      ctx.strokeStyle = C.red; ctx.lineWidth = 1.8; ctx.lineJoin = 'round'; ctx.stroke();
+      if (r.hrr60 != null) { ctx.strokeStyle = good ? C.lime : C.amber; ctx.lineWidth = 3; seg(x60, vy(peak), x60, vy(r.v60)); }
+      if (r.hrr120 != null) { ctx.strokeStyle = '#333'; ctx.lineWidth = 2; seg(x120, vy(peak), x120, vy(r.v120)); }
+      dot(tx(r.t), vy(peak), 3, '#111');
+      if (now <= r.t + 126000) dot(px, py, 3, C.red);
+
+      // footer: share of the reserve given back, and the time to get back under MAF
+      const pct = recPct(r), fy = iy + ih - 6;
+      ctx.font = `600 8px ${SANS}`;
+      const left = pct != null ? [`${pct}% OF RESERVE`, `${pct}% RES`] : r.done ? ['STARTED AGAIN BEFORE 60 S', 'STARTED AGAIN'] : [`GOAL −${recCfg.target} AT 60 S`, `GOAL −${recCfg.target}`];
+      const right = !(MAF_HR != null && peak > MAF_HR && (r.tMaf != null || !r.done)) ? [''] : r.tMaf != null ? [`UNDER MAF IN ${fmtTime(r.tMaf)}`, `MAF IN ${fmtTime(r.tMaf)}`] : ['ABOVE MAF'];
+      let pick = [left[left.length - 1], right[right.length - 1]];
+      search: for (const a of left) for (const b of right) if (ctx.measureText(a).width + ctx.measureText(b).width + 8 <= gx1 - gx0) { pick = [a, b]; break search; }
+      ctx.textAlign = 'left'; ctx.fillStyle = '#000'; ctx.fillText(pick[0], gx0, fy);
+      ctx.textAlign = 'right'; ctx.fillStyle = '#0f766e'; ctx.fillText(pick[1], gx1, fy);
+    }
+    drawDemoTag();
+    } catch (err) { console.error('recovery drawing', err); }
   }
 
   // ---------- Intervals ----------
@@ -1159,7 +1362,7 @@
   }
   function startInterval(mins) {
     if (activeInterval) return;
-    openIfNone();
+    if (!demo) openIfNone();
     const lastBpm = history.length ? history[history.length - 1].bpm : 0, now = Date.now();
     activeInterval = { num: intervals.length + 1, startT: now, endT: null, startBpm: lastBpm, endBpm: null,
                        autoEndT: mins ? now + mins * 60000 : null, sum: 0, count: 0, avg: 0, max: 0, hrr: null, hrrDone: false };
@@ -1184,6 +1387,215 @@
     tickIntervalClock();
   }, 500);
 
+  // ---------- Recovery: the heart-rate drop after each effort peak ----------
+  // Worked out from the reading stream, so it replays for saved and joined sessions. Everything uses a 5 s moving mean.
+  //  · While the mean is falling (1.5 bpm lower than 10 s earlier, until it turns back up 3 bpm or stops making new
+  //    lows for 20 s) it is compared with its highest point of the last 90 s.
+  //  · The peak is timed where that fall begins: the last moment the mean was within 1.5 bpm of the highest point, or,
+  //    if it first slid down slowly and then dropped, the bend between the two. Its value is the highest mean of the
+  //    10 s up to then.
+  //  · It counts once the mean is `drop` bpm below the peak. With no climb of `climb` bpm before the peak (stopping
+  //    after a long steady run, say) it has to fall twice as far.
+  //  · Not counted: a peak under `minPct` % of Calc Max; a fall that only continues a bigger one (30 s before the peak
+  //    the heart rate was more than 5 bpm higher); a second peak inside the first minute of a recovery; and, while the
+  //    heart rate has done nothing but fall since the last peak, a second one that takes more than a minute to count.
+  //  · HRR60 and HRR120 are the peak minus the mean 60 s and 120 s later. If the heart rate has turned back up first,
+  //    the effort has started again and only the drop reached, and how long it took, are kept. "Turned back up" is
+  //    8 bpm above its low at any moment (more than a wobble from moving about), or 5 bpm above it at the 60 s mark.
+  //  · A recovery is followed for up to 5 minutes for the moment it passes under MAF, also while a later one is running.
+  //  · Calc Max, MAF and resting HR come from the settings boxes and can be blank: then the lowest peak is 110 bpm, and
+  //    the time under MAF and the share of reserve are left out.
+  // The four thresholds are kept like the settings: in localStorage, under a key that is not moved into the database.
+  const REC_KEY = 'hr-recovery';
+  const REC_DEF = { target: 25, drop: 10, climb: 20, minPct: 70 };
+  const REC_LIM = { target: [5, 80], drop: [5, 30], climb: [0, 60], minPct: [40, 95] };
+  const REC_SMOOTH_MS = 5000, REC_FALL_BPM = 1.5, REC_FALL_MS = 10000, REC_REBOUND = 3, REC_STALL_MS = 20000;
+  const REC_WINDOW_MS = 90000, REC_ANCHOR_TOL = 1.5, REC_BEND_BPM = 2.5, REC_PEAK_MS = 10000, REC_LEVEL_MS = 30000, REC_LEVEL_BPM = 5;
+  const REC_SPACING_MS = 30000, REC_FIRST_MS = 60000, REC_RESUME = 8, REC_RESUME_AT60 = 5, REC_MAF_MS = 300000, REC_EST_MAX = 10;
+  const REC_FLOOR_BPM = 110;           // lowest peak while Calc Max is unknown
+  function loadRecCfg() {
+    const c = { ...REC_DEF };
+    try {
+      const s = JSON.parse(localStorage.getItem(REC_KEY) || 'null');
+      if (s) for (const k in REC_DEF) { const v = Number(s[k]); if (v >= REC_LIM[k][0] && v <= REC_LIM[k][1]) c[k] = v; }
+    } catch (_) { }
+    return c;
+  }
+  let recCfg = loadRecCfg();
+  const recFloor = () => MAX_HR == null ? REC_FLOOR_BPM : MAX_HR * recCfg.minPct / 100;
+  let recs, rec;                       // recs = the peaks found, in time order; rec = the detector's working state
+  let recHit = [];                     // areas of the chart that open the Recoveries panel when tapped
+  function resetRecovery() {
+    recs = [];
+    rec = { buf: [], sm: [], fall: null, trough: null, lastPeakT: -Infinity, lastRaw: null };
+  }
+  // The recoveries still being followed are always among the latest few
+  function eachOpenRec(fn) { for (let i = recs.length - 1; i >= 0 && i >= recs.length - 12; i--) if (!recs[i].done) fn(recs[i]); }
+  // One reading (measured or interpolated) into the detector
+  function recStep(bpm, t, est) {
+    const d = rec;
+    if (d.lastRaw != null && t - d.lastRaw > 15000) {              // a break in the stream: start clean
+      eachOpenRec(finishRec);
+      d.buf = []; d.sm = []; d.fall = null; d.trough = null;
+    }
+    d.lastRaw = t;
+    d.buf.push({ t, bpm, est });
+    while (d.buf[0].t <= t - REC_SMOOTH_MS) d.buf.shift();
+    let sv = 0, st = 0, ne = 0;
+    for (const p of d.buf) { sv += p.bpm; st += p.t; if (p.est) ne++; }
+    const s = { t: st / d.buf.length, v: sv / d.buf.length, est: ne * 2 > d.buf.length };   // the mean, timed at the middle of its window
+    d.sm.push(s);
+    while (d.sm[0].t < s.t - 130000) d.sm.shift();
+    if (d.trough == null || s.v < d.trough) d.trough = s.v;
+    s.tr = d.trough;                                               // lowest mean since the last peak, as of this moment
+    eachOpenRec(r => trackRec(r, s));
+    detectPeak(s);
+  }
+  function detectPeak(s) {
+    const d = rec, sm = d.sm, n = sm.length - 1;
+    let f = d.fall;
+    if (!f) {
+      let ref = null;
+      for (let i = n; i >= 0; i--) if (sm[i].t <= s.t - REC_FALL_MS) { ref = sm[i]; break; }
+      if (!ref || ref.v - s.v < REC_FALL_BPM) return;
+      f = d.fall = { low: s.v, lowT: s.t };
+    } else {
+      if (s.v < f.low) { f.low = s.v; f.lowT = s.t; }
+      if (s.v >= f.low + REC_REBOUND || s.t - f.lowT > REC_STALL_MS) { d.fall = null; return; }   // turned back up, or levelled off
+    }
+    // the highest point of the last 90 s
+    let top = s.v, i0 = n;
+    for (let i = n; i >= 0 && sm[i].t >= s.t - REC_WINDOW_MS; i--) { i0 = i; if (sm[i].v > top) top = sm[i].v; }
+    if (top - s.v < recCfg.drop) return;
+    // where the fall begins: the last moment within 1.5 bpm of that point...
+    let ai = n;
+    while (ai > i0 && sm[ai].v < top - REC_ANCHOR_TOL) ai--;
+    // ...or, after a slow slide that turned into a drop, the bend: the point furthest above the straight line from there to here
+    const A = sm[ai];
+    let far = REC_BEND_BPM;
+    for (let i = ai + 1; i < n; i++) {
+      const above = sm[i].v - (A.v + (s.v - A.v) * (sm[i].t - A.t) / (s.t - A.t));
+      if (above >= far) { far = above; ai = i; }
+    }
+    const a = sm[ai];
+    let peak = a.v, before = null;
+    for (let i = ai; i >= 0; i--) {
+      if (sm[i].t >= a.t - REC_PEAK_MS) { if (sm[i].v > peak) peak = sm[i].v; }
+      else if (sm[i].t <= a.t - REC_LEVEL_MS) { before = sm[i]; break; }
+    }
+    const need = (peak - a.tr >= recCfg.climb) ? recCfg.drop : recCfg.drop * 2;
+    if (peak - s.v < need) return;                                 // not far enough down yet
+    // Every reading of a fall is looked at afresh. The rules below keep one fall from being counted twice, and still let
+    // a slow slide that turns into a real drop (easier running after a rep, then a stop) have its own peak.
+    if (peak < recFloor()) return;                                 // too low to be an effort
+    if (before && before.v - peak > REC_LEVEL_BPM) return;         // only the continuation of a fall from something higher
+    // After a recovery that has not turned back up, a second peak is either the same recovery (inside its first minute),
+    // or a slower stretch of it that only looks like a step (it then takes over a minute to count); only a clear new
+    // drop, such as stopping after easier running, is a peak of its own.
+    const last = recs[recs.length - 1];
+    if (a.t - d.lastPeakT < REC_SPACING_MS) return;
+    if (last && !(last.resumed && last.resumeT <= a.t)) {
+      if (a.t - last.t < REC_FIRST_MS) return;
+      if (a.t - last.t < REC_MAF_MS && s.t - a.t > REC_FIRST_MS) return;
+    }
+    const r = { num: recs.length + 1, t: a.t, peak, low: peak, lowT: a.t, cur: peak, curT: a.t, v60: null, v120: null,
+                hrr60: null, hrr120: null, tMaf: null, part: null, gap: false, resumed: false, resumeT: null, est: 0, done: false };
+    recs.push(r); d.lastPeakT = a.t; d.trough = s.v;
+    for (let i = ai + 1; i <= n; i++) trackRec(r, sm[i]);          // catch up on the readings since the peak
+  }
+  function trackRec(r, s) {
+    if (r.done) return;
+    const dt = s.t - r.t;
+    r.cur = s.v; r.curT = s.t;
+    if (s.est) r.est++;
+    if (s.v < r.low) { r.low = s.v; r.lowT = s.t; }
+    else if (!r.resumed && s.v >= r.low + REC_RESUME) { r.resumed = true; r.resumeT = s.t; }
+    if (r.v60 == null && dt >= 60000) {
+      r.v60 = s.v;
+      if (!r.resumed && s.v >= r.low + REC_RESUME_AT60) { r.resumed = true; r.resumeT = s.t; }   // already on the way back up
+      if (r.est > REC_EST_MAX) r.gap = true;                       // too much of the minute was a dropout
+      else if (!r.resumed) r.hrr60 = Math.round(r.peak - s.v);
+      r.est = 0;
+    }
+    if (r.v60 != null && r.v120 == null && dt >= 120000) {
+      r.v120 = s.v;
+      if (!r.resumed && !r.gap && r.est <= REC_EST_MAX) r.hrr120 = Math.round(r.peak - s.v);
+    }
+    const maf = MAF_HR;                                            // null while the birthday box is blank
+    if (maf != null && r.tMaf == null && !r.resumed && !r.gap && r.peak > maf && s.v <= maf) r.tMaf = Math.round(dt / 1000);
+    if (r.resumed || r.gap || (dt >= 120000 && (maf == null || r.tMaf != null || r.peak <= maf || dt >= REC_MAF_MS))) finishRec(r);
+  }
+  function finishRec(r) {
+    if (r.done) return;
+    r.done = true;
+    if (r.hrr60 == null && !r.gap) r.part = { drop: Math.round(r.peak - r.low), sec: Math.round((r.lowT - r.t) / 1000) };
+  }
+  // Share of the heart-rate reserve (peak − resting) given back in the first minute
+  const recPct = (r) => (r.hrr60 != null && REST_HR != null && r.peak > REST_HR) ? Math.round(r.hrr60 / (r.peak - REST_HR) * 100) : null;
+
+  // ---------- Recoveries panel ----------
+  function renderRecPanel() {
+    const got = recs.filter(r => r.hrr60 != null), n = got.length, t0 = history.length ? history[0].t : 0;
+    let sum = 'No recoveries in this session yet.';
+    if (n) {
+      const mean = got.reduce((a, r) => a + r.hrr60, 0) / n;
+      const parts = [`${n} measured`, `mean −${Math.round(mean)}`, `best −${Math.max(...got.map(r => r.hrr60))}`, `latest −${got[n - 1].hrr60}`];
+      if (n >= 3) {                                                // least-squares slope of the drop against the rep number
+        const mi = (n - 1) / 2; let num = 0, den = 0;
+        got.forEach((r, i) => { num += (i - mi) * (r.hrr60 - mean); den += (i - mi) * (i - mi); });
+        const slope = num / den;
+        parts.push(Math.abs(slope) < 0.5 ? 'trend flat' : `trend ${slope > 0 ? '+' : '−'}${Math.abs(slope).toFixed(1)} per rep`);
+      }
+      sum = parts.map(x => x.replace(/ /g, '\u00a0')).join(' · ');   // a line break may only fall between two items
+    } else if (recs.length) sum = `${recs.length} peak${recs.length === 1 ? '' : 's'} found, none with a full 60 s of recovery.`;
+    $('recSum').textContent = sum;
+
+    const top = Math.max(40, recCfg.target + 10, ...got.map(r => r.hrr60));
+    $('recBars').hidden = !n;                                      // the strip is only drawn once there is something to compare
+    $('recBars').innerHTML = got.map(r =>
+      `<div class="bar" style="height:${(r.hrr60 / top * 100).toFixed(1)}%;background:${r.hrr60 >= recCfg.target ? 'var(--lime)' : 'var(--amber)'}"><b>${r.hrr60}</b></div>`).join('')
+      + `<div class="goal" style="bottom:${(recCfg.target / top * 100).toFixed(1)}%"><span>goal ${recCfg.target}</span></div>`;
+
+    const head = '<div class="rline hd"><span>#</span><span>At</span><span>Peak</span><span>60 s</span><span>120 s</span><span>% res</span><span>To MAF</span></div>';
+    $('recList').innerHTML = head + (recs.length ? recs.map(r => {
+      const lead = `<span>${r.num}</span><span>${fmtTime((r.t - t0) / 1000)}</span><span>${Math.round(r.peak)}</span>`;
+      if (r.gap) return `<div class="rline">${lead}<span class="na" style="grid-column:span 4">signal dropped out</span></div>`;
+      if (r.hrr60 == null) {
+        const d = r.part ? r.part.drop : Math.round(r.peak - r.low), s = r.part ? r.part.sec : Math.round((r.lowT - r.t) / 1000);
+        return `<div class="rline">${lead}<span class="na" style="grid-column:span 4">↓${d} in ${s} s${r.done ? ', then back up' : '…'}</span></div>`;
+      }
+      const pct = recPct(r);
+      return `<div class="rline">${lead}<span class="${r.hrr60 >= recCfg.target ? 'ok' : 'lo'}">−${r.hrr60}</span>` +
+        `<span>${r.hrr120 != null ? '−' + r.hrr120 : r.done ? '–' : '…'}</span><span>${pct != null ? pct + '%' : '–'}</span>` +
+        `<span>${r.tMaf != null ? fmtTime(r.tMaf) : MAF_HR == null ? '–' : r.peak <= MAF_HR ? 'below' : r.done ? '–' : '…'}</span></div>`;
+    }).join('') : '<div class="sess-empty">Each time your heart rate peaks and then falls, the drop is measured here. Open a saved session to see its recoveries, or play the demo.</div>');
+
+    $('recHelp').textContent = `A peak counts once the 5 s average heart rate has fallen ${recCfg.drop} bpm from it within ${REC_WINDOW_MS / 1000} s, after a climb of at least ${recCfg.climb} bpm ` +
+      `(with no climb, such as stopping after a steady run, it must fall ${recCfg.drop * 2}). ` +
+      (MAX_HR == null ? `Peaks under ${REC_FLOOR_BPM} bpm (${recCfg.minPct}% of Calc Max once the birthday is filled in) ` : `Peaks under ${recCfg.minPct}% of Calc Max (${Math.round(recFloor())} bpm) `) +
+      `are skipped, and so is a second dip inside the first minute of a recovery. The 60 s and 120 s values are left out when your heart rate has already turned back up, which means you started again. ` +
+      `% res is the 60 s drop as a share of peak minus resting HR.`;
+    $('demoBtn').textContent = demo ? 'Stop demo' : 'Play demo';
+    $('demoBtn').disabled = connected;
+  }
+  function openRecPanel() {
+    $('recTarget').value = recCfg.target; $('recDrop').value = recCfg.drop; $('recClimb').value = recCfg.climb; $('recMinPct').value = recCfg.minPct;
+    $('recPanel').hidden = false;
+    renderRecPanel();
+  }
+  function closeRecPanel() { $('recPanel').hidden = true; }
+  function onRecCfgInput(e) {
+    const k = { recTarget: 'target', recDrop: 'drop', recClimb: 'climb', recMinPct: 'minPct' }[e.target.id], v = Number(e.target.value);
+    if (!k || e.target.value === '' || !(v >= REC_LIM[k][0] && v <= REC_LIM[k][1])) return;
+    recCfg[k] = v;
+    try { localStorage.setItem(REC_KEY, JSON.stringify(recCfg)); } catch (_) { }
+    if (k === 'target' || !history.length) { drawSparkline(); renderRecPanel(); } else recalculate();   // the goal only changes colours
+  }
+  function onChartTap(e) {
+    const b = canvas.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
+    if (recHit.some(h => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h)) openRecPanel();
+  }
+
   // ---------- Readings ----------
   // ingest = one reading (measured or interpolated) into every accumulator. Used identically live and on replay.
   function ingest(bpm, t, est) {
@@ -1196,6 +1608,7 @@
     }
     lastCalTime = t;
     history.push(est ? { t, bpm, est: 1 } : { t, bpm });
+    try { recStep(bpm, t, est); } catch (err) { console.error('recovery tracking', err); }   // must never get in the way of recording
     // timed intervals close themselves at their end time
     for (const iv of intervals) if (iv.endT == null && iv.autoEndT && t >= iv.autoEndT) closeInterval(iv, iv.autoEndT, bpm);
     const iv = intervalAt(t);
@@ -1230,6 +1643,7 @@
   }
   function onLiveReadings(list) {          // [{bpm, t}] in time order
     if (!list.length) return;
+    if (demo) stopDemo(false);
     openIfNone();
     for (const p of list) feed(p.bpm, p.t);
     const last = list[list.length - 1];
@@ -1371,9 +1785,64 @@
   }
   function stopVideoFallback() { if (videoEl) { videoEl.pause(); videoEl.remove(); videoEl = null; } }
 
+  // ---------- Demo: a simulated session, played live and never saved ----------
+  // It starts by itself where Bluetooth can't be used and nothing is saved yet (so the page isn't an empty shell),
+  // with #demo on the address, or from the Recoveries panel. The session on the screen is saved and put aside first, and
+  // comes back when the demo stops (Stop demo, Reset or End). The heart rates are made up; no setting is changed.
+  const demoLabel = () => 'Demo: simulated heart rate, not saved' + (btOk ? '' : ' (no Bluetooth here)');
+  // [seconds, heart rate it heads for, time constant]: warm-up, two 8-minute efforts each with a rest, four hard
+  // 3-minute reps (one rest cut short, and recovery slowing as fatigue builds), a steady block, then reps on a loop.
+  const DEMO_PLAN = [[420, 122, 45], [480, 160, 40], [180, 100, 72], [480, 163, 40], [180, 100, 76], [180, 168, 30], [150, 100, 80],
+                     [180, 169, 30], [35, 100, 84], [180, 170, 30], [150, 100, 90], [180, 170, 30], [150, 100, 97], [480, 152, 40], [200, 98, 100]];
+  const DEMO_LOOP = [[180, 168, 30], [170, 100, 92]];
+  const DEMO_OPEN_SEC = 3425 + 32;     // the demo opens 32 s into the recovery that follows the steady block
+  function demoSim() {
+    let a = 20261226;                  // fixed seed, so the demo is the same every time
+    const rnd = () => { a = (a + 0x6D2B79F5) | 0; let x = Math.imul(a ^ (a >>> 15), a | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+    let plan = DEMO_PLAN, i = 0, left = plan[0][0], hr = 76, drive = 76, wob = 0;
+    return () => {                     // one more second of heart rate
+      if (left <= 0) { i++; if (i >= plan.length) { plan = DEMO_LOOP; i = 0; } left = plan[i][0]; }
+      left--;
+      drive += (plan[i][1] - drive) / 4;                 // a few seconds' lag before the heart follows a change of effort
+      hr += (drive - hr) / plan[i][2];
+      wob = wob * 0.85 + (rnd() - 0.5) * 0.9;
+      return Math.round(hr + wob);
+    };
+  }
+  function startDemo() {
+    if (connected || demo) return;
+    if (currentId && history.length) saveSession();
+    currentId = null; currentName = null; ended = false;      // with no session id, nothing the demo does is stored
+    const step = demoSim(), now = Date.now(), t0 = now - DEMO_OPEN_SEC * 1000, pts = [];
+    for (let s = 0; s <= DEMO_OPEN_SEC; s++) pts.push({ t: t0 + s * 1000, bpm: step() });
+    const ivs = [[420, 900], [1080, 1560]].map(([a, b], n) => ({ num: n + 1, startT: t0 + a * 1000, endT: t0 + b * 1000,
+                                                                  startBpm: pts[a].bpm, endBpm: pts[b].bpm, autoEndT: t0 + b * 1000 }));
+    demo = { step, nextT: t0 + (DEMO_OPEN_SEC + 1) * 1000, timer: setInterval(demoTick, 1000) };
+    replay(pts, ivs);
+    $('bigConnect').hidden = true; $('bpmVal').hidden = $('bpmTag').hidden = false; $('noBtMsg').hidden = true;
+    setDeviceLabel(demoLabel());
+    refreshLive(pts[pts.length - 1].bpm, now);
+  }
+  function demoTick() {
+    if (!demo) return;
+    const now = Date.now(); let last = null;
+    while (demo.nextT <= now) { last = { bpm: demo.step(), t: demo.nextT }; feed(last.bpm, last.t); demo.nextT += 1000; }
+    if (last) { refreshLive(last.bpm, last.t); refreshAll(); }
+  }
+  // back = show again the session that was on the screen before the demo
+  function stopDemo(back = true) {
+    if (!demo) return;
+    clearInterval(demo.timer); demo = null;
+    $('bigConnect').hidden = false; $('bpmVal').hidden = $('bpmTag').hidden = true;
+    if (!btOk) $('noBtMsg').hidden = false;
+    setDeviceLabel('HRM Device: Not Connected');
+    noSession(); dirty = false;        // the demo's readings are dropped; nothing is waiting to be saved
+    if (back) showStored();
+  }
+
   // ---------- Timers & lifecycle ----------
   setInterval(() => { $('elapsedVal').textContent = fmtElapsed(liveElapsedMs()); }, 100);
-  setInterval(() => { if (history.length && connected) drawSparkline(); }, 1000);
+  setInterval(() => { if (history.length && isLive()) drawSparkline(); }, 1000);
   setInterval(() => { if (dirty) saveSession(); retryLost(); }, 5000);
   setInterval(() => holdScreen(true), 10000);
   // Leaving the page: save what is new. If nothing is, leave the list alone (another tab may have added to it) and only put
@@ -1405,6 +1874,10 @@
   $('intervalBtn').addEventListener('click', () => startInterval(0));
   $('auto8Btn').addEventListener('click', () => startInterval(8));
   $('stopBtn').addEventListener('click', onStopTap);
+  canvas.addEventListener('click', onChartTap);
+  $('recClose').addEventListener('click', closeRecPanel);
+  $('demoBtn').addEventListener('click', () => { closeRecPanel(); if (demo) stopDemo(); else startDemo(); });
+  for (const id of ['recTarget', 'recDrop', 'recClimb', 'recMinPct']) $(id).addEventListener('input', onRecCfgInput);
   for (const k in BOXES) {
     const el = $(BOXES[k].id);
     el.addEventListener('input', () => onSettingInput(k));
@@ -1414,12 +1887,13 @@
   }
 
   loadSettings(); clearState(); refreshAll(); stayAwake();
-  if (!navigator.bluetooth) $('noBtMsg').hidden = false;
+  if (!btOk) $('noBtMsg').hidden = false;
   resizeCanvas();
   requestAnimationFrame(resizeCanvas);
   openStore().then(() => {
     const cur = loadIndex().current;
     if (!currentId || (cur && cur !== currentId)) showStored();   // an interval tapped before the database had answered goes on
+    if (location.hash === '#demo' || (!btOk && !currentId && !loadIndex().sessions.length)) startDemo();
     // Ask the browser not to clear this site's storage when the device runs low
     try { navigator.storage && navigator.storage.persist && navigator.storage.persist().then(p => { store.persisted = p; }).catch(() => { }); } catch (_) { }
   });
