@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Heart Rate Monitor</title>
-<meta name="claude:search" content="A live heart-rate training dashboard that connects to a Bluetooth chest strap. Shows the current BPM in large zone-coloured digits, a scrolling chart, interval timing, time in each heart-rate zone and estimated calories. Each effort peak is found automatically and the heart-rate recovery after it is drawn on the chart, with the drop at 60 and 120 seconds. Saved sessions can be reopened, joined, and copied to another device or browser. A simulated session can be played as a demo.">
+<meta name="claude:search" content="A live heart-rate training dashboard that connects to a Bluetooth chest strap. Shows the current BPM in large zone-coloured digits, a scrolling chart, interval timing, time in each heart-rate zone and estimated calories. Each effort peak is found automatically and the heart-rate recovery after it is drawn on the chart, with the drop at 60 and 120 seconds. Saved sessions can be reopened, joined, and copied to another device or browser.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -266,7 +266,7 @@
 
   <div class="foot">
     <span class="note"><span id="labNote"></span>sessions saved in this browser — use Back up</span>
-    <span class="ver"><span>v2.25</span></span>
+    <span class="ver"><span>v2.26</span></span>
   </div>
 
   <div class="no-bt-msg" id="noBtMsg" hidden>
@@ -305,10 +305,7 @@
 <div class="sess" id="recPanel" hidden>
   <div class="sess-head">
     <span>Recoveries</span>
-    <div class="grp">
-      <button class="btn btn-interval btn-sm" id="demoBtn" type="button">Play demo</button>
-      <button class="btn btn-reset btn-sm" id="recClose" type="button">Close</button>
-    </div>
+    <button class="btn btn-reset btn-sm" id="recClose" type="button">Close</button>
   </div>
   <div class="rec-sum" id="recSum"></div>
   <div class="rec-bars" id="recBars"></div>
@@ -396,14 +393,6 @@
   let zoneSeconds, mafSeconds, lastZoneTime, recordedMs, lastT;
   let device = null, server = null, hrChar = null, connected = false, deviceLabel = 'HRM Device: Not Connected';
   let wakeLock = null, videoEl = null, battTimer = null, dirty = false;
-  let demo = null;                  // set while the simulated session is playing
-  const isLive = () => connected || !!demo;
-  // Bluetooth can be missing (the browser), or present but switched off for this frame (a page shown inside another page)
-  const btOk = (() => {
-    if (!navigator.bluetooth) return false;
-    try { const fp = document.featurePolicy; if (fp && fp.features().includes('bluetooth') && !fp.allowsFeature('bluetooth')) return false; } catch (_) { }
-    return true;
-  })();
   function resetDerived() {
     minBpm = Infinity; maxBpm = -Infinity; sumBpm = 0; countBpm = 0;
     totalCalories = 0; baselineCalories = 0; lastCalTime = null;
@@ -634,7 +623,6 @@
   function openIfNone() { closeIfOver(); if (!currentId) startNewSession(); }
   // Close the session being recorded (it stays in the list) and clear the screen
   function archiveCurrent() {
-    if (demo) { stopDemo(); return; }
     finishInterval(); saveSession();
     noSession();
     setCurrentInIndex(null);
@@ -646,7 +634,6 @@
   // End: finish the session and disconnect the strap. The result stays on the screen; the next connection starts a new session
   // (opening this one again in the Sessions list takes the End back).
   async function endSession() {
-    if (demo) { stopDemo(); return; }
     if (!history.length || ended) return;
     flushPackets(); finishInterval();
     ended = true; saveSession(); refreshAll();
@@ -822,7 +809,6 @@
   });
   function openSession(id) {
     if (connected || (id === currentId && !ended)) return;
-    if (demo) stopDemo(false);
     if (currentId && history.length) saveSession();
     if (loadSessionById(id)) { setCurrentInIndex(id); clearLive(); }
     closePanel();
@@ -839,7 +825,6 @@
   function joinSelected() {
     const ids = sessionsSorted().filter(s => selected.has(s.id)).map(s => s.id).reverse(); // oldest first
     if (ids.length < 2 || connected) return;
-    if (demo) stopDemo(false);
     if (currentId && history.length) saveSession();
     const readings = [], ivs = [];
     for (const id of ids) {
@@ -881,7 +866,7 @@
     const s = Math.floor((t % 60000) / 1000), d = Math.floor((t % 1000) / 100);
     return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${d}`;
   }
-  const liveElapsedMs = () => recordedMs + (isLive() && lastT != null ? Math.min(Date.now() - lastT, MAX_GAP_SEC * 1000) : 0);
+  const liveElapsedMs = () => recordedMs + (connected && lastT != null ? Math.min(Date.now() - lastT, MAX_GAP_SEC * 1000) : 0);
 
   // ---------- Zone table ----------
   function zoneRow(label, color, pctText, rangeText, sec, total, hrLo, hrHi) {
@@ -1068,7 +1053,7 @@
     ctx.clearRect(0, 0, w, h);
     const plotW = w - Y_AXIS_WIDTH - RIGHT_PAD, plotH = h - X_AXIS_HEIGHT, endX = Y_AXIS_WIDTH + plotW;
     const now = Date.now();
-    const edgeT = (isLive() || !history.length) ? now : history[history.length - 1].t;   // right edge: now while live, else the last reading
+    const edgeT = (connected || !history.length) ? now : history[history.length - 1].t;   // right edge: now while live, else the last reading
     const spanSec = history.length ? (edgeT - history[0].t) / 1000 : 0;
     const WIN = Math.max(WINDOW_SEC, Math.ceil(spanSec / 60) * 60 + 60);
     const tickSec = WIN <= 5400 ? 900 : WIN <= 10800 ? 1800 : WIN <= 43200 ? 3600 : 21600;
@@ -1101,13 +1086,6 @@
       ctx.fillStyle = '#111'; ctx.fillText(txt, x + 7, y + 12);
       chipRight = x + bw;
       recHit.push({ x: x - 8, y: y - 14, w: bw + 20, h: bh + 26 });
-    };
-    const drawDemoTag = () => {
-      if (!demo) return;
-      ctx.font = `700 9px ${SANS}`; ctx.textAlign = 'right';
-      const txt = 'SIMULATED', tw = ctx.measureText(txt).width;
-      ctx.fillStyle = 'rgba(255,255,255,0.92)'; rr(w - tw - 14, 3, tw + 10, 14, 7); ctx.fill();
-      ctx.fillStyle = '#555'; ctx.fillText(txt, w - 9, 13);
     };
 
     // Y gridlines
@@ -1145,7 +1123,7 @@
     ctx.textAlign = 'center'; ctx.font = `10px ${MONO}`;
     for (let s = WIN % tickSec; s <= WIN; s += tickSec) {
       const x = Y_AXIS_WIDTH + (s / WIN) * plotW, minsAgo = Math.round((WIN - s) / 60);
-      const label = minsAgo === 0 ? (isLive() ? 'now' : 'end') : minsAgo >= 120 ? `-${Math.round(minsAgo / 60)}h` : `-${minsAgo}m`;
+      const label = minsAgo === 0 ? (connected ? 'now' : 'end') : minsAgo >= 120 ? `-${Math.round(minsAgo / 60)}h` : `-${minsAgo}m`;
       ctx.fillStyle = '#666'; ctx.fillText(label, x, h - 5);
       ctx.strokeStyle = '#eaecf0'; ctx.lineWidth = 1; ctx.setLineDash([3, 5]);
       ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, plotH); ctx.stroke(); ctx.setLineDash([]);
@@ -1154,7 +1132,7 @@
     ctx.save(); ctx.translate(10, plotH / 2); ctx.rotate(-Math.PI / 2);
     ctx.textAlign = 'center'; ctx.fillStyle = '#777'; ctx.font = `10px ${SANS}`; ctx.fillText('BPM', 0, 0); ctx.restore();
 
-    if (history.length < 2) { try { drawRecChip(); drawDemoTag(); } catch (_) { } return; }
+    if (history.length < 2) { try { drawRecChip(); } catch (_) { } return; }
 
     // Split into runs; a gap longer than MAX_GAP_SEC is a break and stays blank
     const runs = []; let run = [0];
@@ -1226,7 +1204,7 @@
       if (r.hrr60 != null) {                                       // measured: green at or past the goal, amber short of it
         const good = r.hrr60 >= recCfg.target;
         xb = timeToX(r.t + 60000); yv = yOf(r.v60); col = REC_INK; dotCol = good ? C.lime : C.amber; txtCol = good ? '#15803d' : '#b45309'; label = `−${r.hrr60}`;
-      } else if (!r.done && isLive()) {                            // happening now: grows with the fall
+      } else if (!r.done && connected) {                           // happening now: grows with the fall
         xb = timeToX(r.curT); yv = yOf(r.cur); col = REC_INK; dotCol = txtCol = C.red; label = `↓${Math.max(0, Math.round(r.peak - r.cur))}`;
       } else {                                                     // cut short: the drop reached before the heart rate turned back up
         xb = timeToX(r.lowT); yv = yOf(r.low); col = dotCol = '#8b93a1'; txtCol = '#4b5563'; label = `↓${Math.round(r.peak - r.low)}`;
@@ -1250,7 +1228,7 @@
 
     // ---- Live recovery view: the latest peak zoomed in, from the moment it is confirmed until 150 s after it ----
     const lr = recs[recs.length - 1];
-    if (isLive() && lr && !lr.gap && now <= (lr.resumed ? lr.resumeT + 15000 : lr.t + 150000)) {
+    if (connected && lr && !lr.gap && now <= (lr.resumed ? lr.resumeT + 15000 : lr.t + 150000)) {
       const r = lr, peak = r.peak, good = r.hrr60 != null && r.hrr60 >= recCfg.target;
       const iw = clamp(plotW * 0.5, 150, 220), ih = clamp(plotH * 0.46, 104, 150);
       const ix = Y_AXIS_WIDTH + 6, iy = clamp(MAX_HR != null && MAX_HR >= lo && MAX_HR <= hi ? yOf(MAX_HR) + 5 : 6, 4, Math.max(4, plotH - ih - 26));
@@ -1331,7 +1309,6 @@
       ctx.textAlign = 'left'; ctx.fillStyle = '#000'; ctx.fillText(pick[0], gx0, fy);
       ctx.textAlign = 'right'; ctx.fillStyle = '#0f766e'; ctx.fillText(pick[1], gx1, fy);
     }
-    drawDemoTag();
     } catch (err) { console.error('recovery drawing', err); }
   }
 
@@ -1362,7 +1339,7 @@
   }
   function startInterval(mins) {
     if (activeInterval) return;
-    if (!demo) openIfNone();
+    openIfNone();
     const lastBpm = history.length ? history[history.length - 1].bpm : 0, now = Date.now();
     activeInterval = { num: intervals.length + 1, startT: now, endT: null, startBpm: lastBpm, endBpm: null,
                        autoEndT: mins ? now + mins * 60000 : null, sum: 0, count: 0, avg: 0, max: 0, hrr: null, hrrDone: false };
@@ -1568,15 +1545,13 @@
       return `<div class="rline">${lead}<span class="${r.hrr60 >= recCfg.target ? 'ok' : 'lo'}">−${r.hrr60}</span>` +
         `<span>${r.hrr120 != null ? '−' + r.hrr120 : r.done ? '–' : '…'}</span><span>${pct != null ? pct + '%' : '–'}</span>` +
         `<span>${r.tMaf != null ? fmtTime(r.tMaf) : MAF_HR == null ? '–' : r.peak <= MAF_HR ? 'below' : r.done ? '–' : '…'}</span></div>`;
-    }).join('') : '<div class="sess-empty">Each time your heart rate peaks and then falls, the drop is measured here. Open a saved session to see its recoveries, or play the demo.</div>');
+    }).join('') : '<div class="sess-empty">Each time your heart rate peaks and then falls, the drop is measured here. Open a saved session to see its recoveries.</div>');
 
     $('recHelp').textContent = `A peak counts once the 5 s average heart rate has fallen ${recCfg.drop} bpm from it within ${REC_WINDOW_MS / 1000} s, after a climb of at least ${recCfg.climb} bpm ` +
       `(with no climb, such as stopping after a steady run, it must fall ${recCfg.drop * 2}). ` +
       (MAX_HR == null ? `Peaks under ${REC_FLOOR_BPM} bpm (${recCfg.minPct}% of Calc Max once the birthday is filled in) ` : `Peaks under ${recCfg.minPct}% of Calc Max (${Math.round(recFloor())} bpm) `) +
       `are skipped, and so is a second dip inside the first minute of a recovery. The 60 s and 120 s values are left out when your heart rate has already turned back up, which means you started again. ` +
       `% res is the 60 s drop as a share of peak minus resting HR.`;
-    $('demoBtn').textContent = demo ? 'Stop demo' : 'Play demo';
-    $('demoBtn').disabled = connected;
   }
   function openRecPanel() {
     $('recTarget').value = recCfg.target; $('recDrop').value = recCfg.drop; $('recClimb').value = recCfg.climb; $('recMinPct').value = recCfg.minPct;
@@ -1643,7 +1618,6 @@
   }
   function onLiveReadings(list) {          // [{bpm, t}] in time order
     if (!list.length) return;
-    if (demo) stopDemo(false);
     openIfNone();
     for (const p of list) feed(p.bpm, p.t);
     const last = list[list.length - 1];
@@ -1785,64 +1759,9 @@
   }
   function stopVideoFallback() { if (videoEl) { videoEl.pause(); videoEl.remove(); videoEl = null; } }
 
-  // ---------- Demo: a simulated session, played live and never saved ----------
-  // It starts by itself where Bluetooth can't be used and nothing is saved yet (so the page isn't an empty shell),
-  // with #demo on the address, or from the Recoveries panel. The session on the screen is saved and put aside first, and
-  // comes back when the demo stops (Stop demo, Reset or End). The heart rates are made up; no setting is changed.
-  const demoLabel = () => 'Demo: simulated heart rate, not saved' + (btOk ? '' : ' (no Bluetooth here)');
-  // [seconds, heart rate it heads for, time constant]: warm-up, two 8-minute efforts each with a rest, four hard
-  // 3-minute reps (one rest cut short, and recovery slowing as fatigue builds), a steady block, then reps on a loop.
-  const DEMO_PLAN = [[420, 122, 45], [480, 160, 40], [180, 100, 72], [480, 163, 40], [180, 100, 76], [180, 168, 30], [150, 100, 80],
-                     [180, 169, 30], [35, 100, 84], [180, 170, 30], [150, 100, 90], [180, 170, 30], [150, 100, 97], [480, 152, 40], [200, 98, 100]];
-  const DEMO_LOOP = [[180, 168, 30], [170, 100, 92]];
-  const DEMO_OPEN_SEC = 3425 + 32;     // the demo opens 32 s into the recovery that follows the steady block
-  function demoSim() {
-    let a = 20261226;                  // fixed seed, so the demo is the same every time
-    const rnd = () => { a = (a + 0x6D2B79F5) | 0; let x = Math.imul(a ^ (a >>> 15), a | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
-    let plan = DEMO_PLAN, i = 0, left = plan[0][0], hr = 76, drive = 76, wob = 0;
-    return () => {                     // one more second of heart rate
-      if (left <= 0) { i++; if (i >= plan.length) { plan = DEMO_LOOP; i = 0; } left = plan[i][0]; }
-      left--;
-      drive += (plan[i][1] - drive) / 4;                 // a few seconds' lag before the heart follows a change of effort
-      hr += (drive - hr) / plan[i][2];
-      wob = wob * 0.85 + (rnd() - 0.5) * 0.9;
-      return Math.round(hr + wob);
-    };
-  }
-  function startDemo() {
-    if (connected || demo) return;
-    if (currentId && history.length) saveSession();
-    currentId = null; currentName = null; ended = false;      // with no session id, nothing the demo does is stored
-    const step = demoSim(), now = Date.now(), t0 = now - DEMO_OPEN_SEC * 1000, pts = [];
-    for (let s = 0; s <= DEMO_OPEN_SEC; s++) pts.push({ t: t0 + s * 1000, bpm: step() });
-    const ivs = [[420, 900], [1080, 1560]].map(([a, b], n) => ({ num: n + 1, startT: t0 + a * 1000, endT: t0 + b * 1000,
-                                                                  startBpm: pts[a].bpm, endBpm: pts[b].bpm, autoEndT: t0 + b * 1000 }));
-    demo = { step, nextT: t0 + (DEMO_OPEN_SEC + 1) * 1000, timer: setInterval(demoTick, 1000) };
-    replay(pts, ivs);
-    $('bigConnect').hidden = true; $('bpmVal').hidden = $('bpmTag').hidden = false; $('noBtMsg').hidden = true;
-    setDeviceLabel(demoLabel());
-    refreshLive(pts[pts.length - 1].bpm, now);
-  }
-  function demoTick() {
-    if (!demo) return;
-    const now = Date.now(); let last = null;
-    while (demo.nextT <= now) { last = { bpm: demo.step(), t: demo.nextT }; feed(last.bpm, last.t); demo.nextT += 1000; }
-    if (last) { refreshLive(last.bpm, last.t); refreshAll(); }
-  }
-  // back = show again the session that was on the screen before the demo
-  function stopDemo(back = true) {
-    if (!demo) return;
-    clearInterval(demo.timer); demo = null;
-    $('bigConnect').hidden = false; $('bpmVal').hidden = $('bpmTag').hidden = true;
-    if (!btOk) $('noBtMsg').hidden = false;
-    setDeviceLabel('HRM Device: Not Connected');
-    noSession(); dirty = false;        // the demo's readings are dropped; nothing is waiting to be saved
-    if (back) showStored();
-  }
-
   // ---------- Timers & lifecycle ----------
   setInterval(() => { $('elapsedVal').textContent = fmtElapsed(liveElapsedMs()); }, 100);
-  setInterval(() => { if (history.length && isLive()) drawSparkline(); }, 1000);
+  setInterval(() => { if (history.length && connected) drawSparkline(); }, 1000);
   setInterval(() => { if (dirty) saveSession(); retryLost(); }, 5000);
   setInterval(() => holdScreen(true), 10000);
   // Leaving the page: save what is new. If nothing is, leave the list alone (another tab may have added to it) and only put
@@ -1876,7 +1795,6 @@
   $('stopBtn').addEventListener('click', onStopTap);
   canvas.addEventListener('click', onChartTap);
   $('recClose').addEventListener('click', closeRecPanel);
-  $('demoBtn').addEventListener('click', () => { closeRecPanel(); if (demo) stopDemo(); else startDemo(); });
   for (const id of ['recTarget', 'recDrop', 'recClimb', 'recMinPct']) $(id).addEventListener('input', onRecCfgInput);
   for (const k in BOXES) {
     const el = $(BOXES[k].id);
@@ -1887,13 +1805,12 @@
   }
 
   loadSettings(); clearState(); refreshAll(); stayAwake();
-  if (!btOk) $('noBtMsg').hidden = false;
+  if (!navigator.bluetooth) $('noBtMsg').hidden = false;
   resizeCanvas();
   requestAnimationFrame(resizeCanvas);
   openStore().then(() => {
     const cur = loadIndex().current;
     if (!currentId || (cur && cur !== currentId)) showStored();   // an interval tapped before the database had answered goes on
-    if (location.hash === '#demo' || (!btOk && !currentId && !loadIndex().sessions.length)) startDemo();
     // Ask the browser not to clear this site's storage when the device runs low
     try { navigator.storage && navigator.storage.persist && navigator.storage.persist().then(p => { store.persisted = p; }).catch(() => { }); } catch (_) { }
   });
