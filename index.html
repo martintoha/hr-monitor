@@ -134,9 +134,9 @@
   .srow .stick { position: relative; align-self: stretch; display: flex; align-items: center; }
   .srow .stick label { position: absolute; top: 0; bottom: 0; left: -1rem; right: -0.4rem; cursor: pointer; }
   .srow input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--blue); }
-  .srow .sname { align-self: stretch; border: none; background: none; padding: 0; text-align: left; font: 600 0.9rem var(--sans); color: var(--blue); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .srow.cur .sname { color: var(--ink); }                         /* already on the Dashboard: a tap on it leads back there */
-  .srow .sname:disabled { color: var(--ink); cursor: default; }   /* recording: no other session can be opened */
+  .srow .sname { align-self: stretch; border: none; background: none; padding: 0; text-align: left; font: 600 0.9rem var(--sans); color: var(--blue); text-decoration: underline; text-underline-offset: 0.14em; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* a link, blue and underlined */
+  .srow.cur .sname { color: var(--ink); text-decoration: none; }                         /* already on the Dashboard: a tap on it leads back there */
+  .srow .sname:disabled { color: var(--ink); text-decoration: none; cursor: default; }   /* recording: no other session can be opened */
   .srow .sname:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
   .srow .snum { font-family: var(--mono); font-size: 0.8rem; color: var(--num); font-variant-numeric: tabular-nums; text-align: right; }
   #sessDel { min-width: 4.2rem; }                      /* "Delete" and "Sure?" take the same room */
@@ -184,13 +184,17 @@
   /* Profile: one setting to a row, its name on the left and its value, large, at the right edge. The rows share the height
      that is left (2.6 to 3.6rem each); what the app says about itself is at the bottom. A window too low for it scrolls. */
   #profPanel { padding-top: calc(0.3rem + 1px); gap: 0; overflow-y: auto; overscroll-behavior: contain; }
-  .prow { flex: 1 1 2.6rem; min-height: 2.6rem; max-height: 3.6rem; display: flex; align-items: center; gap: 0.7rem; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .prow { flex: 1 1 2.8rem; min-height: 2.8rem; max-height: 3.6rem; display: flex; align-items: center; gap: 0.7rem; border-bottom: 1px solid var(--line); cursor: pointer; }
   .prow .pl { flex: 1 1 auto; font-size: 1.1rem; font-weight: 500; color: var(--ink); white-space: nowrap; }
   .prow .pside { font: 500 0.95rem var(--mono); color: var(--num); white-space: nowrap; }                /* the weight in kg, beside the box */
-  .prow .ctl-input { flex: 0 0 auto; font-size: 1.35rem; height: 2.2rem; line-height: 2.2rem; text-align: right; border-bottom-color: transparent; }   /* the row has the rule; the box shows one of its own only… */
-  .prow input[type=number].ctl-input { width: 4.4rem; }
-  .prow .ctl-input.need { border-bottom-color: var(--red); }                                                /* …when it is needed and empty, */
-  .prow .ctl-input:focus-visible { border-bottom-color: var(--blue); }                                      /* or being typed in */
+  /* Every value that can be changed sits in a box, so that it reads as something to type in or to pick. All but the date are one
+     width. A box is red while its setting is needed and empty, and blue while it is being changed. */
+  .prow .ctl-input { flex: 0 0 auto; box-sizing: border-box; font-size: 1.35rem; height: 2.3rem; line-height: 1.2; text-align: right; padding: 0 0.5rem; border: 1.5px solid #80868b; border-radius: 0.4rem; background: var(--bg); }
+  .prow input[type=number].ctl-input, .prow select.ctl-input { width: 6.6rem; }
+  .prow select.ctl-input { text-align-last: right; }                    /* what is picked stands beside the arrow, as the numbers stand at the right */
+  .prow input[type=date].ctl-input { min-width: 9rem; }
+  .prow .ctl-input.need { border-color: var(--red); }
+  .prow .ctl-input:focus-visible { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
   #profNote { flex: 0 0 auto; padding-top: 0.5rem; font-size: 0.9rem; line-height: 1.3; text-align: left; white-space: normal; }
   .prof-hd { flex: 0 0 auto; margin-top: 1.3rem; padding-bottom: 0.3rem; border-bottom: 1.5px solid var(--ink); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); }
   .prof-help { flex: 0 0 auto; padding-top: 0.6rem; font-size: 0.8rem; line-height: 1.45; color: var(--num); }
@@ -334,7 +338,7 @@
   <div class="prof-info">
     <span class="k">Calories</span><span id="labNote"></span>
     <span class="k">Sessions</span><span>Kept in this browser only. Back up on the Sessions tab.</span>
-    <span class="k">Version</span><span class="ver">v2.32</span>
+    <span class="k">Version</span><span class="ver">v2.33</span>
   </div>
 </div>
 
