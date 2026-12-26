@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Heart Rate Monitor</title>
-<meta name="claude:search" content="A live heart-rate training dashboard that connects to a Bluetooth chest strap. Shows the current BPM in large zone-coloured digits, a scrolling chart, interval timing, time in each heart-rate zone and estimated calories. Each effort peak is found automatically and the heart-rate recovery after it is drawn on the chart, with the drop at 60 and 120 seconds. Two tabs switch between the live monitor and the list of saved sessions, which can be reopened, joined, and copied to another device or browser.">
+<meta name="claude:search" content="A live heart-rate training dashboard that connects to a Bluetooth chest strap. Shows the current BPM in large zone-coloured digits, a scrolling chart, interval timing, time in each heart-rate zone and estimated calories. Each effort peak is found automatically and the heart-rate recovery after it is drawn on the chart, with the drop at 60 and 120 seconds. Three tabs: the dashboard, the recoveries of the session on it, and the list of saved sessions, which can be reopened, joined, and copied to another device or browser.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -36,8 +36,8 @@
   }
   .bpm-tag { font-family: var(--sans); font-size: 0.9rem; font-weight: 600; letter-spacing: 0.1em; color: var(--red); padding-bottom: 0.9rem; transition: color 0.4s; }
   .btn-big {
-    position: absolute; inset: 0; margin: auto; width: 75%; height: 75%;
-    font-size: 2.5rem; line-height: 1.2; border-radius: 14px;
+    position: absolute; inset: 0; margin: auto; width: 56%; height: 56%;     /* centred in the big number's box */
+    line-height: 1.2;                                                        /* text size and corners: those of .btn */
   }
   .bpm-right { display: flex; flex-direction: column; gap: 0.3rem; align-self: flex-end; padding-bottom: 0.9rem; padding-right: 1.2rem; }
   .rrow { display: flex; align-items: baseline; gap: 0.35rem; white-space: nowrap; }
@@ -134,7 +134,7 @@
   .srow { display: grid; grid-template-columns: 1.1rem minmax(0, 1fr) 3.9rem 2.8rem 3.2rem 3.9rem; gap: 0.4rem; align-items: center; padding: 0.22rem 0.2rem; border-bottom: 1px solid var(--track); white-space: nowrap; }
   .srow.shd { position: sticky; top: 0; z-index: 1; background: var(--bg); padding-top: 0; font-size: 0.58rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink); border-bottom-color: var(--line); }
   .srow .r { text-align: right; }
-  .srow.cur .sname { color: var(--blue); }             /* the session on the Live Monitor tab */
+  .srow.cur .sname { color: var(--blue); }             /* the session on the Dashboard */
   .srow input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--blue); }
   .srow .sname { font-weight: 600; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; }
   .srow .snum { font-family: var(--mono); font-size: 0.8rem; color: var(--num); font-variant-numeric: tabular-nums; text-align: right; }
@@ -148,8 +148,10 @@
   .imp { display: flex; flex-direction: column; gap: 0.4rem; }
   .imp textarea { width: 100%; font: 0.72rem var(--mono); border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem; resize: vertical; }
   .imp input[type=file] { font-size: 0.72rem; max-width: 12rem; }
-  /* Recoveries panel (overlay; opened from the chip at the chart's bottom-left) */
-  .rec-sum { font-family: var(--mono); font-size: 0.8rem; color: var(--num); font-variant-numeric: tabular-nums; flex: 0 0 auto; }
+  /* Recoveries tab: the recoveries of the session on the Dashboard */
+  .rec-name { font-weight: 600; font-size: 0.9rem; flex: 0 0 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rec-sum { font-size: 0.9rem; color: var(--num); flex: 0 0 auto; }                         /* a sentence while there is nothing to total… */
+  .rec-sum.figs { display: flex; justify-content: space-between; padding: 0 0.2rem; font-family: var(--mono); white-space: nowrap; }   /* …then figures over labels, in one row */
   .rec-bars { position: relative; display: flex; align-items: flex-end; gap: 0.3rem; height: 4rem; margin-top: 1rem; padding: 0 0.2rem; border-bottom: 1.5px solid var(--line); flex: 0 0 auto; }
   .rec-bars .bar { position: relative; flex: 1 1 0; max-width: 1.8rem; min-height: 2px; border-radius: 3px 3px 0 0; }
   .rec-bars .bar b { position: absolute; top: -0.95rem; left: 50%; transform: translateX(-50%); font: 600 0.62rem var(--mono); color: var(--num); }
@@ -160,26 +162,27 @@
   .rline.hd { font-family: var(--sans); font-size: 0.58rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink); }
   .rline .ok { color: #15803d; font-weight: 700; }
   .rline .lo { color: #b45309; font-weight: 700; }
-  .rline .na { color: #4b5563; }
+  .rline .na { color: #4b5563; white-space: nowrap; }
+  .rline .note { font-family: var(--sans); line-height: 0; }   /* words in a row of figures; no line box of their own, so their row is as tall as the others in any font */
   .rtab .sess-empty { font-family: var(--sans); }
   .rec-cfg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6rem; flex: 0 0 auto; }
-  .rec-cfg label { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; font-size: 0.56rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink); text-align: center; }
+  .rec-cfg label { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; font-size: 0.56rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink); text-align: center; white-space: nowrap; }
   .rec-cfg .ctl-input { width: 3rem; text-align: center; }
-  /* Tabs: Live Monitor / Sessions. They lie in the empty band above the big number, so no row of the live view moves. */
-  .tabs { position: fixed; top: env(safe-area-inset-top, 0px); left: 0; right: 0; z-index: 55; height: 1.6rem; display: flex; justify-content: center; gap: 1.2rem; background: var(--bg); }
-  .tabs.sess-open { top: max(env(safe-area-inset-top, 0px), var(--bar-h, 0px)); }   /* under the storage warning, if it shows */
+  /* Tabs: Dashboard / Recoveries / Sessions. They lie in the empty band above the big number, so no row of the dashboard moves. */
+  .tabs { position: fixed; top: env(safe-area-inset-top, 0px); left: 0; right: 0; z-index: 55; height: 1.6rem; display: flex; justify-content: center; gap: 0.6rem; background: var(--bg); white-space: nowrap; }
+  .tabs.below-bar { top: max(env(safe-area-inset-top, 0px), var(--bar-h, 0px)); }   /* in the two list views: under the storage warning, if it shows */
   .tab { border: none; border-bottom: 2px solid transparent; background: none; cursor: pointer; padding: 0 0.7rem; font: 600 0.72rem var(--sans); letter-spacing: 0.1em; text-transform: uppercase; color: #555; }
   .tab.on { color: var(--ink); border-bottom-color: var(--blue); }
   .tab:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
-  /* the Sessions view: everything under the tabs. It starts 1px behind them, so that no hairline of the live view shows between the two. */
-  #sessPanel { top: calc(max(env(safe-area-inset-top, 0px), var(--bar-h, 0px)) + 1.6rem - 1px); padding-top: calc(0.6rem + 1px); }
-  #recPanel { z-index: 56; }           /* a full overlay with its own Close: over the tabs */
-  .store-bar { cursor: pointer; }      /* in the live view it covers the tabs; a tap on it opens Sessions */
+  /* the Recoveries and Sessions views: everything under the tabs. They start 1px behind them, so that no hairline of the dashboard shows between the two. */
+  #sessPanel, #recPanel { top: calc(max(env(safe-area-inset-top, 0px), var(--bar-h, 0px)) + 1.6rem - 1px); padding-top: calc(0.6rem + 1px); }
+  .store-bar { cursor: pointer; }      /* on the dashboard it covers the tabs; a tap on it opens Sessions */
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 <div class="store-bar" id="storeBar" role="alert" hidden></div>
 <div class="tabs" id="tabs" role="tablist">
-  <button class="tab on" id="tabLive" type="button" role="tab" aria-selected="true">Live Monitor</button>
+  <button class="tab on" id="tabDash" type="button" role="tab" aria-selected="true">Dashboard</button>
+  <button class="tab" id="tabRec" type="button" role="tab" aria-selected="false">Recoveries</button>
   <button class="tab" id="tabSess" type="button" role="tab" aria-selected="false">Sessions</button>
 </div>
 <div class="card">
@@ -283,7 +286,7 @@
 
   <div class="foot">
     <span class="note"><span id="labNote"></span>sessions saved in this browser — use Back up</span>
-    <span class="ver"><span>v2.27</span></span>
+    <span class="ver"><span>v2.28</span></span>
   </div>
 
   <div class="no-bt-msg" id="noBtMsg" hidden>
@@ -318,18 +321,15 @@
 </div>
 
 <div class="sess" id="recPanel" hidden>
-  <div class="sess-head">
-    <span>Recoveries</span>
-    <button class="btn btn-reset btn-sm" id="recClose" type="button">Close</button>
-  </div>
+  <div class="rec-name" id="recName"></div>
   <div class="rec-sum" id="recSum"></div>
   <div class="rec-bars" id="recBars"></div>
   <div class="sess-list rtab" id="recList"></div>
   <div class="rec-cfg">
     <label><input id="recTarget" data-saved type="number" inputmode="numeric" min="5" max="80" class="ctl-input">Goal at 60 s, bpm</label>
-    <label><input id="recDrop" data-saved type="number" inputmode="numeric" min="5" max="30" class="ctl-input">Fall that marks a peak</label>
+    <label><input id="recDrop" data-saved type="number" inputmode="numeric" min="5" max="30" class="ctl-input">Fall for a peak</label>
     <label><input id="recClimb" data-saved type="number" inputmode="numeric" min="0" max="60" class="ctl-input">Climb before it</label>
-    <label><input id="recMinPct" data-saved type="number" inputmode="numeric" min="40" max="95" class="ctl-input">Lowest peak, % of max</label>
+    <label><input id="recMinPct" data-saved type="number" inputmode="numeric" min="40" max="95" class="ctl-input">Min peak, % max</label>
   </div>
   <div class="sess-note" id="recHelp"></div>
 </div>
@@ -697,14 +697,18 @@
     $('sessJoin').disabled = selected.size < 2 || connected;   // the readings coming in would go into the other session
     $('sessNote').textContent = connected ? 'Recording. Tap Disconnect or End to open others.' : selected.size < 2 ? 'Tick two or more sessions to join them into one.' : `Join ${selected.size} sessions into a new one (the originals are kept).`;
   }
-  function syncTabs() {
-    const s = !$('sessPanel').hidden;
-    $('tabSess').classList.toggle('on', s); $('tabLive').classList.toggle('on', !s); $('tabs').classList.toggle('sess-open', s);
-    $('tabSess').setAttribute('aria-selected', s); $('tabLive').setAttribute('aria-selected', !s);
+  // The three views. Recoveries and Sessions lie over the dashboard, under the tabs; a view that is already open is left as it is.
+  function showTab(name) {            // 'dash', 'rec' or 'sess'
+    if (name !== 'sess' && !$('sessPanel').hidden) { hideBox(); $('sessPanel').hidden = true; }
+    if (name !== 'rec') $('recPanel').hidden = true;
+    if (name === 'sess' && $('sessPanel').hidden) { renderSessions(); $('sessPanel').hidden = false; }
+    if (name === 'rec' && $('recPanel').hidden) { fillRecCfg(); $('recPanel').hidden = false; renderRecPanel(); }
+    for (const [id, on] of [['tabDash', name === 'dash'], ['tabRec', name === 'rec'], ['tabSess', name === 'sess']]) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-selected', on); }
+    $('tabs').classList.toggle('below-bar', name !== 'dash');
   }
-  function openPanel() { renderSessions(); $('sessPanel').hidden = false; syncTabs(); }
+  function openPanel() { showTab('sess'); }
   function refreshPanel() { if (!$('sessPanel').hidden) renderSessions(); }
-  function closePanel() { hideBox(); $('sessPanel').hidden = true; syncTabs(); }
+  function closePanel() { showTab('dash'); }
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // ---------- Copy all / Import: move sessions between copies of the app (each address has its own storage) ----------
@@ -1095,7 +1099,7 @@
     const seg = (x1, y1, x2, y2) => { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); };
     const dot = (x, y, rad, fill) => { ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.setLineDash([]); ctx.stroke(); };
     let chipRight = Y_AXIS_WIDTH;
-    // Summary chip at the bottom-left: the way into the Recoveries panel
+    // Summary chip at the bottom-left; a tap on it goes to the Recoveries tab
     const drawRecChip = () => {
       const got = recs.filter(r => r.hrr60 != null);
       const txt = got.length ? `Recoveries ×${got.length} · avg −${Math.round(got.reduce((a, r) => a + r.hrr60, 0) / got.length)} ›` : 'Recoveries ›';
@@ -1421,7 +1425,7 @@
   let recCfg = loadRecCfg();
   const recFloor = () => MAX_HR == null ? REC_FLOOR_BPM : MAX_HR * recCfg.minPct / 100;
   let recs, rec;                       // recs = the peaks found, in time order; rec = the detector's working state
-  let recHit = [];                     // areas of the chart that open the Recoveries panel when tapped
+  let recHit = [];                     // areas of the chart that go to the Recoveries tab when tapped
   function resetRecovery() {
     recs = [];
     rec = { buf: [], sm: [], fall: null, trough: null, lastPeakT: -Infinity, lastRaw: null };
@@ -1530,22 +1534,23 @@
   // Share of the heart-rate reserve (peak − resting) given back in the first minute
   const recPct = (r) => (r.hrr60 != null && REST_HR != null && r.peak > REST_HR) ? Math.round(r.hrr60 / (r.peak - REST_HR) * 100) : null;
 
-  // ---------- Recoveries panel ----------
+  // ---------- Recoveries tab: the recoveries of the session on the Dashboard ----------
   function renderRecPanel() {
     const got = recs.filter(r => r.hrr60 != null), n = got.length, t0 = history.length ? history[0].t : 0;
-    let sum = 'No recoveries in this session yet.';
-    if (n) {
+    $('recName').textContent = history.length ? currentName || '' : ''; $('recName').hidden = !history.length || !currentName;
+    if (n) {                                                       // the totals: figures in one row, each over its label, as in the dashboard's stats row
       const mean = got.reduce((a, r) => a + r.hrr60, 0) / n;
-      const parts = [`${n} measured`, `mean −${Math.round(mean)}`, `best −${Math.max(...got.map(r => r.hrr60))}`, `latest −${got[n - 1].hrr60}`];
+      const figs = [[n, 'measured'], ['−' + Math.round(mean), 'mean'], ['−' + Math.max(...got.map(r => r.hrr60)), 'best'], ['−' + got[n - 1].hrr60, 'latest']];
       if (n >= 3) {                                                // least-squares slope of the drop against the rep number
         const mi = (n - 1) / 2; let num = 0, den = 0;
         got.forEach((r, i) => { num += (i - mi) * (r.hrr60 - mean); den += (i - mi) * (i - mi); });
-        const slope = num / den;
-        parts.push(Math.abs(slope) < 0.5 ? 'trend flat' : `trend ${slope > 0 ? '+' : '−'}${Math.abs(slope).toFixed(1)} per rep`);
+        const slope = num / den, by = Math.abs(slope).toFixed(1);
+        figs.push([by, by === '0.0' ? 'change per rep' : slope > 0 ? 'more per rep' : 'less per rep']);   // the label says which way: the drop grows or shrinks
       }
-      sum = parts.map(x => x.replace(/ /g, '\u00a0')).join(' · ');   // a line break may only fall between two items
-    } else if (recs.length) sum = `${recs.length} peak${recs.length === 1 ? '' : 's'} found, none with a full 60 s of recovery.`;
-    $('recSum').textContent = sum;
+      $('recSum').innerHTML = figs.map(([v, l]) => `<div class="stat"><div class="stat-val">${v}</div><div class="stat-lbl">${l}</div></div>`).join('');
+    } else $('recSum').textContent = !history.length ? 'No session on the Dashboard.'
+      : recs.length ? `${recs.length} peak${recs.length === 1 ? '' : 's'} found, none with a full 60 s of recovery.` : 'No recoveries in this session yet.';
+    $('recSum').classList.toggle('figs', n > 0);
 
     const top = Math.max(40, recCfg.target + 10, ...got.map(r => r.hrr60));
     $('recBars').hidden = !n;                                      // the strip is only drawn once there is something to compare
@@ -1556,10 +1561,10 @@
     const head = '<div class="rline hd"><span>#</span><span>At</span><span>Peak</span><span>60 s</span><span>120 s</span><span>% res</span><span>To MAF</span></div>';
     $('recList').innerHTML = head + (recs.length ? recs.map(r => {
       const lead = `<span>${r.num}</span><span>${fmtTime((r.t - t0) / 1000)}</span><span>${Math.round(r.peak)}</span>`;
-      if (r.gap) return `<div class="rline">${lead}<span class="na" style="grid-column:span 4">signal dropped out</span></div>`;
+      if (r.gap) return `<div class="rline">${lead}<span class="na" style="grid-column:span 4"><span class="note">signal dropped out</span></span></div>`;
       if (r.hrr60 == null) {
         const d = r.part ? r.part.drop : Math.round(r.peak - r.low), s = r.part ? r.part.sec : Math.round((r.lowT - r.t) / 1000);
-        return `<div class="rline">${lead}<span class="na" style="grid-column:span 4">↓${d} in ${s} s${r.done ? ', then back up' : '…'}</span></div>`;
+        return `<div class="rline">${lead}<span class="na" style="grid-column:span 4">↓${d} in ${s} s${r.done ? ' <span class="note">then back up</span>' : '…'}</span></div>`;
       }
       const pct = recPct(r);
       return `<div class="rline">${lead}<span class="${r.hrr60 >= recCfg.target ? 'ok' : 'lo'}">−${r.hrr60}</span>` +
@@ -1573,12 +1578,8 @@
       `are skipped, and so is a second dip inside the first minute of a recovery. The 60 s and 120 s values are left out when your heart rate has already turned back up, which means you started again. ` +
       `% res is the 60 s drop as a share of peak minus resting HR.`;
   }
-  function openRecPanel() {
-    $('recTarget').value = recCfg.target; $('recDrop').value = recCfg.drop; $('recClimb').value = recCfg.climb; $('recMinPct').value = recCfg.minPct;
-    $('recPanel').hidden = false;
-    renderRecPanel();
-  }
-  function closeRecPanel() { $('recPanel').hidden = true; }
+  function fillRecCfg() { $('recTarget').value = recCfg.target; $('recDrop').value = recCfg.drop; $('recClimb').value = recCfg.climb; $('recMinPct').value = recCfg.minPct; }
+  function openRecPanel() { showTab('rec'); }
   function onRecCfgInput(e) {
     const k = { recTarget: 'target', recDrop: 'drop', recClimb: 'climb', recMinPct: 'minPct' }[e.target.id], v = Number(e.target.value);
     if (!k || e.target.value === '' || !(v >= REC_LIM[k][0] && v <= REC_LIM[k][1])) return;
@@ -1808,15 +1809,13 @@
   confirmTap('resetBtn', 'save and start over', archiveCurrent);
   confirmTap('endBtn', 'save and end session', endSession);
   confirmTap('discBtn', 'disconnect', disconnect);
-  $('tabLive').addEventListener('click', closePanel);
-  $('tabSess').addEventListener('click', () => { if ($('sessPanel').hidden) openPanel(); });
-  $('storeBar').addEventListener('click', openPanel);         // in the live view the warning covers the tabs
+  for (const [id, name] of [['tabDash', 'dash'], ['tabRec', 'rec'], ['tabSess', 'sess']]) $(id).addEventListener('click', () => showTab(name));
+  $('storeBar').addEventListener('click', openPanel);         // on the dashboard the warning covers the tabs
   $('sessJoin').addEventListener('click', joinSelected);
   $('intervalBtn').addEventListener('click', () => startInterval(0));
   $('auto8Btn').addEventListener('click', () => startInterval(8));
   $('stopBtn').addEventListener('click', onStopTap);
   canvas.addEventListener('click', onChartTap);
-  $('recClose').addEventListener('click', closeRecPanel);
   for (const id of ['recTarget', 'recDrop', 'recClimb', 'recMinPct']) $(id).addEventListener('input', onRecCfgInput);
   for (const k in BOXES) {
     const el = $(BOXES[k].id);
