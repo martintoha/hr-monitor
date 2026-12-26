@@ -36,7 +36,7 @@
   }
   .bpm-tag { font-family: var(--sans); font-size: 0.9rem; font-weight: 600; letter-spacing: 0.1em; color: var(--red); padding-bottom: 0.9rem; transition: color 0.4s; }
   .btn-big {
-    position: absolute; left: 0; bottom: 0.9rem; width: 56%; height: 56%;    /* left in the big number's box, its foot level with the figures on the right */
+    position: absolute; left: 2.24rem; bottom: 1.59rem; width: 56%; height: 56%;   /* its middle is under the middle of the Dashboard tab and level with the middle of the figures on the right */
     line-height: 1.2;                                                        /* text size and corners: those of .btn */
   }
   .bpm-right { display: flex; flex-direction: column; gap: 0.3rem; align-self: flex-end; padding-bottom: 0.9rem; padding-right: 1.2rem; }
@@ -93,10 +93,7 @@
   .zrow .zt { width: 3.3rem; text-align: right; color: var(--num); font-weight: 600; flex-shrink: 0; }
   .zrow .zk { width: 5rem; text-align: right; color: var(--orange); font-size: 0.78rem; flex-shrink: 0; }
 
-  /* Settings row */
-  .controls { display: flex; align-items: flex-start; justify-content: space-evenly; gap: 0.2rem; width: 100%; max-width: 32rem; white-space: nowrap; }
-  .ctl { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; }
-  .ctl-lbl { font-family: var(--sans); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink); }
+  /* Settings boxes (they are on the Profile tab) */
   .ctl-input {
     font-family: var(--mono); font-weight: 600; border: none; border-bottom: 1.5px solid var(--line);
     color: var(--num); outline: none; background: transparent; font-variant-numeric: tabular-nums;
@@ -104,24 +101,17 @@
   }
   .ctl-input.need { border-bottom-color: var(--red); }
   .ctl-input:focus-visible { border-bottom-color: var(--blue); }
-  .ctl-plain { -webkit-appearance: none; appearance: none; text-align: center; text-align-last: center; }
   .ctl-input::-webkit-inner-spin-button, .ctl-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
   .ctl-input[type=number] { -moz-appearance: textfield; appearance: textfield; }
-  .unit-txt { font-size: 0.85rem; color: var(--ink); }
 
   .set-note { font-family: var(--sans); font-size: 0.8rem; line-height: 1; color: var(--red); text-align: center; white-space: nowrap; }
 
-  /* Footer rows */
+  /* Device row */
   .status { font-family: var(--sans); font-size: 0.85rem; color: var(--ink); display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; width: 100%; padding: 0 0.8rem 0.6rem; white-space: nowrap; }   /* the last row: room under it, so that Disconnect is not on the edge of the screen */
   #statusText { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   #discBtn { position: relative; margin: -0.4rem 0; min-width: 5.6rem; }   /* the negative margin keeps the row as low as its text */
   #discBtn::after { content: ''; position: absolute; inset: -0.5rem -0.4rem; }   /* easier to hit than it is tall */
   #battWrap { display: flex; align-items: center; gap: 0.35rem; font-family: var(--mono); font-weight: 600; }
-  .foot { width: 100%; display: flex; justify-content: space-between; gap: 0.6rem; padding: 0 0.8rem 0.3rem; font-size: 0.5rem; color: var(--ink); letter-spacing: 0.04em; white-space: nowrap; }
-  .foot .note { font-family: var(--sans); min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* gives way to the version */
-  .foot .ver { flex: none; }
-  .foot .ver span { font-size: 0.7rem; line-height: 0; }   /* larger, but the line keeps its height */
-  .foot .warn { font-family: var(--sans); color: var(--red); font-weight: 600; }
 
   .no-bt-msg { font-family: var(--sans); font-size: 0.8rem; color: #b45309; text-align: center; padding: 0.5rem 1rem; background: #fffbeb; border-radius: 8px; border: 1px solid #fde68a; line-height: 1.5; margin: 0 1rem; }
 
@@ -169,10 +159,6 @@
   .rline > .na { grid-column: 4 / -1; text-align: left; color: #4b5563; }
   .rline .note { font-family: var(--sans); line-height: 0; }   /* words in a line of figures; no line box of their own, so their line is as tall as the others in any font */
   .rec-empty { font-family: var(--sans); font-size: 0.72rem; color: var(--num); padding-top: 0.2rem; }
-  /* the four thresholds, on the Profile tab */
-  .rec-cfg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6rem; flex: 0 0 auto; }
-  .rec-cfg label { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; font-size: 0.56rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink); text-align: center; white-space: nowrap; }
-  .rec-cfg .ctl-input { width: 3rem; text-align: center; }
   /* Tabs: Dashboard / Sessions / Profile. They lie in the empty band above the big number. */
   .tabs { position: fixed; top: env(safe-area-inset-top, 0px); left: 0; right: 0; z-index: 55; height: 1.6rem; display: flex; justify-content: center; gap: 0.6rem; background: var(--bg); white-space: nowrap; }
   .tabs.below-bar { top: max(env(safe-area-inset-top, 0px), var(--bar-h, 0px)); }   /* in the two other views: under the storage warning, if it shows */
@@ -183,12 +169,22 @@
   #sessPanel, #profPanel { top: calc(max(env(safe-area-inset-top, 0px), var(--bar-h, 0px)) + 1.6rem - 1px); padding-top: calc(0.6rem + 1px);
                            padding-bottom: calc(0.8rem + env(safe-area-inset-bottom, 0px)); }   /* what is at their bottom stays clear of the phone's gesture bar */
   .store-bar { cursor: pointer; }      /* on the dashboard it covers the tabs; a tap on it opens Sessions */
-  /* Profile: the settings row and the version row that were on the dashboard, and the recovery thresholds */
-  #profPanel { padding-top: calc(1rem + 1px); }
-  #profPanel .controls { align-self: center; width: calc(100% + 1.6rem); margin: 0 -0.8rem; font-family: var(--mono); }   /* as wide as it was on the dashboard */
-  .prof-hd { margin-top: 1rem; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); }
-  #profPanel .foot { margin-top: auto; padding: 0; font-family: var(--mono); white-space: normal; align-items: flex-end; }   /* at the bottom; here its note has room to be read in full */
-  #profPanel .foot .note { overflow: visible; }
+  /* Profile: one setting to a row, its name on the left and its value, large, at the right edge. The rows share the height
+     that is left (2.6 to 3.6rem each); what the app says about itself is at the bottom. A window too low for it scrolls. */
+  #profPanel { padding-top: calc(0.3rem + 1px); gap: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .prow { flex: 1 1 2.6rem; min-height: 2.6rem; max-height: 3.6rem; display: flex; align-items: center; gap: 0.7rem; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .prow .pl { flex: 1 1 auto; font-size: 1.1rem; font-weight: 500; color: var(--ink); white-space: nowrap; }
+  .prow .pside { font: 500 0.95rem var(--mono); color: var(--num); white-space: nowrap; }                /* the weight in kg, beside the box */
+  .prow .ctl-input { flex: 0 0 auto; font-size: 1.35rem; height: 2.2rem; line-height: 2.2rem; text-align: right; border-bottom-color: transparent; }   /* the row has the rule; the box shows one of its own only… */
+  .prow input[type=number].ctl-input { width: 4.4rem; }
+  .prow .ctl-input.need { border-bottom-color: var(--red); }                                                /* …when it is needed and empty, */
+  .prow .ctl-input:focus-visible { border-bottom-color: var(--blue); }                                      /* or being typed in */
+  #profNote { flex: 0 0 auto; padding-top: 0.5rem; font-size: 0.9rem; line-height: 1.3; text-align: left; white-space: normal; }
+  .prof-hd { flex: 0 0 auto; margin-top: 1.3rem; padding-bottom: 0.3rem; border-bottom: 1.5px solid var(--ink); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); }
+  .prof-help { flex: 0 0 auto; padding-top: 0.6rem; font-size: 0.8rem; line-height: 1.45; color: var(--num); }
+  .prof-info { flex: 0 0 auto; margin-top: auto; padding-top: 1rem; display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 1rem; font-size: 0.8rem; line-height: 1.35; color: var(--num); }
+  .prof-info .k { font-weight: 600; color: var(--ink); }
+  .prof-info .ver { font-family: var(--mono); font-weight: 600; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 <div class="store-bar" id="storeBar" role="alert" hidden></div>
@@ -300,48 +296,30 @@
 </div>
 
 <div class="sess" id="profPanel" hidden>
-  <div class="controls">
-    <div class="ctl">
-      <input id="bdayInput" type="date" autocomplete="off" class="ctl-input" style="width:7.9rem;">
-      <span class="ctl-lbl">Birthday</span>
-    </div>
-    <div class="ctl">
-      <select id="sexInput" autocomplete="off" class="ctl-input">
-        <option value="">–</option>
-        <option value="M">M</option>
-        <option value="F">F</option>
-      </select>
-      <span class="ctl-lbl">Sex</span>
-    </div>
-    <div class="ctl">
-      <input id="restHrInput" type="number" min="30" max="110" autocomplete="off" class="ctl-input" style="width:2.3rem;text-align:center;color:var(--sky);">
-      <span class="ctl-lbl">Rest HR</span>
-    </div>
-    <div class="ctl">
-      <select id="heightInput" autocomplete="off" class="ctl-input ctl-plain" style="width:2.9rem;"><option value="">–</option></select>
-      <span class="ctl-lbl">Height</span>
-    </div>
-    <div class="ctl">
-      <div style="display:flex;align-items:baseline;gap:0.2rem;">
-        <input id="weightInput" type="number" min="50" max="500" step="any" autocomplete="off" class="ctl-input" style="width:2.9rem;text-align:right;">
-        <span class="unit-txt">lbs</span>
-        <span id="kgVal" class="unit-txt" style="margin-left:0.2rem;">-- kg</span>
-      </div>
-      <span class="ctl-lbl">Weight</span>
-    </div>
-  </div>
+  <label class="prow"><span class="pl">Birthday</span><input id="bdayInput" type="date" autocomplete="off" class="ctl-input"></label>
+  <label class="prow"><span class="pl">Sex</span>
+    <select id="sexInput" autocomplete="off" class="ctl-input">
+      <option value="">–</option>
+      <option value="M">M</option>
+      <option value="F">F</option>
+    </select>
+  </label>
+  <label class="prow"><span class="pl">Resting HR, bpm</span><input id="restHrInput" type="number" min="30" max="110" autocomplete="off" class="ctl-input"></label>
+  <label class="prow"><span class="pl">Height</span><select id="heightInput" autocomplete="off" class="ctl-input"><option value="">–</option></select></label>
+  <label class="prow"><span class="pl">Weight, lbs</span><span class="pside" id="kgVal">-- kg</span><input id="weightInput" type="number" min="50" max="500" step="any" autocomplete="off" class="ctl-input"></label>
   <div class="set-note" id="profNote" hidden></div>
+
   <div class="prof-hd">Recoveries</div>
-  <div class="rec-cfg">
-    <label><input id="recTarget" data-saved type="number" inputmode="numeric" min="5" max="80" class="ctl-input">Goal at 60 s, bpm</label>
-    <label><input id="recDrop" data-saved type="number" inputmode="numeric" min="5" max="30" class="ctl-input">Fall for a peak</label>
-    <label><input id="recClimb" data-saved type="number" inputmode="numeric" min="0" max="60" class="ctl-input">Climb before it</label>
-    <label><input id="recMinPct" data-saved type="number" inputmode="numeric" min="40" max="95" class="ctl-input">Min peak, % max</label>
-  </div>
-  <div class="sess-note" id="recHelp"></div>
-  <div class="foot">
-    <span class="note"><span id="labNote"></span>sessions saved in this browser — use Back up</span>
-    <span class="ver"><span>v2.29</span></span>
+  <label class="prow"><span class="pl">Goal at 60 s, bpm</span><input id="recTarget" data-saved type="number" inputmode="numeric" min="5" max="80" class="ctl-input"></label>
+  <label class="prow"><span class="pl">Fall that marks a peak, bpm</span><input id="recDrop" data-saved type="number" inputmode="numeric" min="5" max="30" class="ctl-input"></label>
+  <label class="prow"><span class="pl">Climb before it, bpm</span><input id="recClimb" data-saved type="number" inputmode="numeric" min="0" max="60" class="ctl-input"></label>
+  <label class="prow"><span class="pl">Lowest peak, % of max</span><input id="recMinPct" data-saved type="number" inputmode="numeric" min="40" max="95" class="ctl-input"></label>
+  <div class="prof-help" id="recHelp"></div>
+
+  <div class="prof-info">
+    <span class="k">Calories</span><span id="labNote"></span>
+    <span class="k">Sessions</span><span>Kept in this browser only. Back up on the Sessions tab.</span>
+    <span class="k">Version</span><span class="ver">v2.30</span>
   </div>
 </div>
 
@@ -983,7 +961,7 @@
   const BOXES = {     // need = used in the numbers on this page, so ask for it; sex and height are only remembered
     birthday: { id: 'bdayInput', name: 'birthday', need: true, ok: (v) => ageOn(v) != null },
     sex: { id: 'sexInput', name: 'sex', ok: (v) => v === 'M' || v === 'F' },
-    restHr: { id: 'restHrInput', name: 'rest HR', need: true, ok: (v) => v >= 30 && v <= 110 },
+    restHr: { id: 'restHrInput', name: 'resting HR', need: true, ok: (v) => v >= 30 && v <= 110 },
     height: { id: 'heightInput', name: 'height', ok: (v) => v >= 48 && v <= 84 },                 // inches
     weight: { id: 'weightInput', name: 'weight', need: true, ok: (v) => v >= 50 && v <= 500 },    // lbs
   };
@@ -1034,7 +1012,7 @@
     $('mafHrVal').textContent = MAF_HR ?? '--'; $('mafNote').textContent = `180 − ${age == null ? 'age' : age + 'yr'}`;
     $('kgVal').textContent = `${weightKg == null ? '--' : weightKg.toFixed(1)} kg`;
     const lo = LAB && LAB.pts[0][0];
-    $('labNote').textContent = LAB ? `kcal: ${LAB.name} (piecewise ${lo}–${LAB.pts[3][0]}) · %HRR=%VO2R below ${lo} · ` : '';
+    $('labNote').textContent = LAB ? `${LAB.name}: piecewise ${lo}–${LAB.pts[3][0]} bpm, %HRR = %VO2R below ${lo}` : 'No lab results loaded';
     const missing = [];
     for (const k in BOXES) {
       const blank = !!BOXES[k].need && !settings[k];
