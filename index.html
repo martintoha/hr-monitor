@@ -36,7 +36,7 @@
   }
   .bpm-tag { font-family: var(--sans); font-size: 0.9rem; font-weight: 600; letter-spacing: 0.1em; color: var(--red); padding-bottom: 0.9rem; transition: color 0.4s; }
   .btn-big {
-    position: absolute; left: 2.24rem; bottom: 1.59rem; width: 56%; height: 56%;   /* its middle is under the middle of the Dashboard tab and level with the middle of the figures on the right */
+    position: absolute; left: 2.24rem; bottom: 1.59rem; width: 56%; height: 56%;   /* level with the middle of the figures on the right (and where it stood under the Dashboard tab, when the tabs were at the top) */
     line-height: 1.2;                                                        /* text size and corners: those of .btn */
   }
   .bpm-right { display: flex; flex-direction: column; gap: 0.3rem; align-self: flex-end; padding-bottom: 0.9rem; padding-right: 1.2rem; }
@@ -107,10 +107,12 @@
   .set-note { font-family: var(--sans); font-size: 0.8rem; line-height: 1; color: var(--red); text-align: center; white-space: nowrap; }
 
   /* Device row */
-  .status { font-family: var(--sans); font-size: 0.85rem; color: var(--ink); display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; width: 100%; padding: 0 0.8rem 0.6rem; white-space: nowrap; }   /* the last row: room under it, so that Disconnect is not on the edge of the screen */
+  .status { font-family: var(--sans); font-size: 0.85rem; color: var(--ink); display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; width: 100%; padding: 0 0.8rem calc(0.4rem + var(--nav-h)); white-space: nowrap; }   /* the last row: under it lies the switch between the views */
   #statusText { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  #discBtn { position: relative; margin: -0.4rem 0; min-width: 5.6rem; }   /* the negative margin keeps the row as low as its text */
-  #discBtn::after { content: ''; position: absolute; inset: -0.5rem -0.4rem; }   /* easier to hit than it is tall */
+  /* Disconnect stands at the left end of the row, clear of the two positions of the switch that lead away, and is kept low so that
+     it does not crowd the switch under it. The negative margin keeps the row as low as its text. */
+  #discBtn { position: relative; order: -1; margin: -0.2rem 0; padding-top: 0.14rem; padding-bottom: 0.14rem; min-width: 5.6rem; }
+  #discBtn::after { content: ''; position: absolute; inset: -0.6rem -0.4rem -0.12rem; }   /* easier to hit than it is tall, but not down into the switch */
   #battWrap { display: flex; align-items: center; gap: 0.35rem; font-family: var(--mono); font-weight: 600; }
 
   .no-bt-msg { font-family: var(--sans); font-size: 0.8rem; color: #b45309; text-align: center; padding: 0.5rem 1rem; background: #fffbeb; border-radius: 8px; border: 1px solid #fde68a; line-height: 1.5; margin: 0 1rem; }
@@ -171,19 +173,24 @@
   .rline > .na { grid-column: 4 / -1; text-align: left; color: #4b5563; }
   .rline .note { font-family: var(--sans); line-height: 0; }   /* words in a line of figures; no line box of their own, so their line is as tall as the others in any font */
   .rec-empty { font-family: var(--sans); font-size: 0.72rem; color: var(--num); padding-top: 0.2rem; }
-  /* Tabs: Dashboard / Sessions / Profile. They lie in the empty band above the big number. */
-  .tabs { position: fixed; top: env(safe-area-inset-top, 0px); left: 0; right: 0; z-index: 55; height: 1.6rem; display: flex; justify-content: center; gap: 0.6rem; background: var(--bg); white-space: nowrap; }
-  .tabs.below-bar { top: max(env(safe-area-inset-top, 0px), var(--bar-h, 0px)); }   /* in the two other views: under the storage warning, if it shows */
-  .tab { border: none; border-bottom: 2px solid transparent; background: none; cursor: pointer; padding: 0 0.7rem; font: 600 0.72rem var(--sans); letter-spacing: 0.1em; text-transform: uppercase; color: #555; }
-  .tab.on { color: var(--ink); border-bottom-color: var(--blue); }
-  .tab:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
-  /* the Sessions and Profile views: everything under the tabs. They start 1px behind them, so that no hairline of the dashboard shows between the two. */
-  #sessPanel, #profPanel { top: calc(max(env(safe-area-inset-top, 0px), var(--bar-h, 0px)) + 1.6rem - 1px); padding-top: calc(0.6rem + 1px);
-                           padding-bottom: calc(0.8rem + env(safe-area-inset-bottom, 0px)); }   /* what is at their bottom stays clear of the phone's gesture bar */
-  .store-bar { cursor: pointer; }      /* on the dashboard it covers the tabs; a tap on it opens Sessions */
+  /* The three views, Dashboard / Sessions / Profile, are chosen with one switch at the bottom of the screen (v2.34; until then
+     three words at the very top): a track with three positions, the one in use raised. --nav-h is the room it takes. */
+  :root { --nav-h: 1.8rem; }
+  .tabs { position: fixed; left: 0.8rem; right: 0.8rem; bottom: calc(0.2rem + env(safe-area-inset-bottom, 0px)); z-index: 55; height: 1.6rem; display: flex; padding: 0.14rem; background: #e9ecf1; border-radius: 0.55rem; white-space: nowrap; }
+  .tab { position: relative; flex: 1 1 0; min-width: 0; padding: 0; border: none; border-radius: 0.44rem; background: none; cursor: pointer; font: 600 0.82rem var(--sans); color: #3c4043; }
+  .tab::after { content: ''; position: absolute; inset: -0.25rem 0 -0.34rem; }   /* easier to hit than it is tall: a little above the track, and down to the edge of the screen */
+  .tab.on { background: #fff; color: var(--blue); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22); }
+  .tab:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+  /* The Dashboard gives the switch its room at the bottom, under the device row, and takes the band at the top back in which
+     the tabs stood: nothing on it loses height. Under the storage warning it starts lower. */
+  .card { padding-top: var(--bar-h, 0px); }
+  .bpm-display { margin-top: -1.6rem; }
+  /* the Sessions and Profile views lie over the dashboard, from the top (or from the storage warning) down to the switch */
+  #sessPanel, #profPanel { top: max(env(safe-area-inset-top, 0px), var(--bar-h, 0px)); padding-top: 0.6rem; padding-bottom: calc(var(--nav-h) + 0.45rem + env(safe-area-inset-bottom, 0px)); }
+  .store-bar { cursor: pointer; }      /* a tap on it opens Sessions */
   /* Profile: one setting to a row, its name on the left and its value, large, at the right edge. The rows share the height
      that is left (2.6 to 3.6rem each); what the app says about itself is at the bottom. A window too low for it scrolls. */
-  #profPanel { padding-top: calc(0.3rem + 1px); gap: 0; overflow-y: auto; overscroll-behavior: contain; }
+  #profPanel { padding-top: 0.3rem; gap: 0; overflow-y: auto; overscroll-behavior: contain; }
   .prow { flex: 1 1 2.8rem; min-height: 2.8rem; max-height: 3.6rem; display: flex; align-items: center; gap: 0.7rem; border-bottom: 1px solid var(--line); cursor: pointer; }
   .prow .pl { flex: 1 1 auto; font-size: 1.1rem; font-weight: 500; color: var(--ink); white-space: nowrap; }
   .prow .pside { font: 500 0.95rem var(--mono); color: var(--num); white-space: nowrap; }                /* the weight in kg, beside the box */
@@ -338,7 +345,7 @@
   <div class="prof-info">
     <span class="k">Calories</span><span id="labNote"></span>
     <span class="k">Sessions</span><span>Kept in this browser only. Back up on the Sessions tab.</span>
-    <span class="k">Version</span><span class="ver">v2.33</span>
+    <span class="k">Version</span><span class="ver">v2.34</span>
   </div>
 </div>
 
@@ -436,7 +443,7 @@
     $('storeBar').textContent = msg; $('storeBar').hidden = false; barHeight();
   }
   function storeOk() { if (store.failed && !store.lost.size) { store.failed = false; $('storeBar').hidden = true; barHeight(); } }
-  // how much room the warning takes: the Sessions and Profile views and their tabs start below it
+  // how much room the warning takes: the three views start below it
   function barHeight() { try { document.documentElement.style.setProperty('--bar-h', ($('storeBar').hidden ? 0 : $('storeBar').offsetHeight) + 'px'); } catch (_) { } }
   const FULL_MSG = 'Not saving: storage is full or blocked. Tap Sessions → Back up now, then delete old sessions.';
   function lsGet(k) { const v = store.map.get(k); return v == null ? null : v; }
@@ -788,7 +795,7 @@
       if (performance.now() - began > 12) { statsTimer = setTimeout(fillListStats, 0); return; }
     }
   }
-  // The three views. Sessions and Profile lie over the dashboard, under the tabs; a view that is already open is left as it is.
+  // The three views. Sessions and Profile lie over the dashboard, down to the switch; a view that is already open is left as it is.
   function showTab(name) {            // 'dash', 'sess' or 'prof'
     if (name !== 'sess' && !$('sessPanel').hidden) { hideBox(); $('sessPanel').hidden = true; }
     if (name !== 'prof' && !$('profPanel').hidden) {
@@ -798,7 +805,6 @@
     if (name === 'sess' && $('sessPanel').hidden) { renderSessions(); $('sessPanel').hidden = false; }
     if (name === 'prof' && $('profPanel').hidden) { fillRecCfg(); $('profPanel').hidden = false; }
     for (const [id, on] of [['tabDash', name === 'dash'], ['tabSess', name === 'sess'], ['tabProf', name === 'prof']]) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-selected', on); }
-    $('tabs').classList.toggle('below-bar', name !== 'dash');
   }
   function openPanel() { showTab('sess'); }
   function refreshPanel() { if (!$('sessPanel').hidden) renderSessions(); }
@@ -1891,7 +1897,7 @@
   confirmTap('endBtn', 'save and end session', endSession);
   confirmTap('discBtn', 'disconnect', disconnect);
   for (const [id, name] of [['tabDash', 'dash'], ['tabSess', 'sess'], ['tabProf', 'prof']]) $(id).addEventListener('click', () => showTab(name));
-  $('storeBar').addEventListener('click', openPanel);         // on the dashboard the warning covers the tabs
+  $('storeBar').addEventListener('click', openPanel);         // a tap on the warning leads to Sessions, where Back up is
   $('sessJoin').addEventListener('click', joinSelected);
   $('intervalBtn').addEventListener('click', () => startInterval(0));
   $('auto8Btn').addEventListener('click', () => startInterval(8));
