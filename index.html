@@ -47,7 +47,7 @@
   .rrow .rate-lbl { font-family: var(--sans); font-size: 0.55rem; color: var(--ink); letter-spacing: 0.08em; text-transform: uppercase; min-width: 6ch; }
 
   /* Stats row */
-  .stats-row { display: flex; align-items: flex-start; gap: 1.4rem; margin-top: 0.7rem; width: 100%; justify-content: center; flex-wrap: nowrap; white-space: nowrap; }
+  .stats-row { display: flex; align-items: flex-start; gap: 1.4rem; margin-top: 0; width: 100%; justify-content: center; flex-wrap: nowrap; white-space: nowrap; }   /* the white above it holds the device row */
   .stat { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; }
   .stat-val { font-size: 1.15rem; font-weight: 600; color: var(--num); font-variant-numeric: tabular-nums; line-height: 1.2; height: 1.4rem; display: flex; align-items: center; }
   .kcal-eq { display: flex; align-items: center; gap: 0.5rem; height: 1.4rem; font-variant-numeric: tabular-nums; }
@@ -109,12 +109,14 @@
   .set-note { font-family: var(--sans); font-size: 0.8rem; line-height: 1; color: var(--red); text-align: center; white-space: nowrap; }
 
   /* Device row */
-  .status { font-family: var(--sans); font-size: 0.85rem; color: var(--ink); display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; width: 100%; padding: 0 0.8rem calc(0.4rem + var(--nav-h)); white-space: nowrap; }   /* the last row: under it lies the switch between the views */
+  /* The device row stands between the heart rate and the stats (v2.36; until then it was the last row). It is 1rem high and is
+     drawn up into the white under the big number, and the stats give up the margin they had above them: so every row below
+     stands where it stood without it. */
+  .status { font-family: var(--sans); font-size: 0.78rem; line-height: 1; color: var(--ink); display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; width: 100%; height: 1rem; margin-top: -0.9rem; padding: 0 0.8rem; white-space: nowrap; }
   #statusText { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  /* Disconnect stands at the left end of the row, clear of the two positions of the switch that lead away, and is kept low so that
-     it does not crowd the switch under it. The negative margin keeps the row as low as its text. */
+  /* Disconnect stands at the left end of the device row and is kept low. The negative margin keeps the row as low as its text. */
   #discBtn { position: relative; order: -1; margin: -0.2rem 0; padding-top: 0.14rem; padding-bottom: 0.14rem; min-width: 5.6rem; }
-  #discBtn::after { content: ''; position: absolute; inset: -0.6rem -0.4rem -0.12rem; }   /* easier to hit than it is tall, but not down into the switch */
+  #discBtn::after { content: ''; position: absolute; inset: -0.5rem -0.4rem; }   /* easier to hit than it is tall */
   #battWrap { display: flex; align-items: center; gap: 0.35rem; font-family: var(--mono); font-weight: 600; }
 
   .no-bt-msg { font-family: var(--sans); font-size: 0.8rem; color: #b45309; text-align: center; padding: 0.5rem 1rem; background: #fffbeb; border-radius: 8px; border: 1px solid #fde68a; line-height: 1.5; margin: 0 1rem; }
@@ -145,18 +147,23 @@
   .srow .snum { font-family: var(--mono); font-size: 0.8rem; color: var(--num); font-variant-numeric: tabular-nums; text-align: right; }
   #sessDel { min-width: 4.2rem; }                      /* "Delete" and "Sure?" take the same room */
   .sess-empty { font-size: 0.9rem; color: var(--num); padding: 1rem 0.2rem; }
-  .sess-foot { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; }
+  .sess-bar { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; }
   .sess-note { font-size: 0.72rem; color: var(--num); }
   .store-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 60; background: var(--red); color: #fff; font: 600 0.85rem var(--sans); padding: 0.6rem 0.8rem; padding-top: calc(0.6rem + env(safe-area-inset-top, 0px)); text-align: center; }
-  .sess-info { font-size: 0.72rem; color: var(--num); line-height: 1.4; min-height: 2.02rem; }   /* room for its two lines, so the buttons above it stay put when it changes */
+  /* What the app says about the sessions, at the bottom, set out as the lines at the bottom of the Profile tab: a word in bold,
+     then the detail. The first line is a note about what was just done; it is there only while there is something to say. */
+  .sess-info { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 1rem; font-size: 0.8rem; line-height: 1.35; color: var(--num); }
+  .sess-info .k { font-weight: 600; color: var(--ink); }
+  #sessInfo { display: contents; }      /* its lines stand in the same two columns as the note */
+  #sessNote:empty, .sess-info .k:has(+ #sessNote:empty) { display: none; }
   .sess-info .late { color: var(--red); font-weight: 600; }
   .imp { display: flex; flex-direction: column; gap: 0.4rem; }
   .imp textarea { width: 100%; font: 0.72rem var(--mono); border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem; resize: vertical; }
   .imp input[type=file] { font-size: 0.72rem; max-width: 12rem; }
-  /* Recoveries, on the Dashboard between the zone table and the device row: the totals, then one line per recovery, set
+  /* Recoveries, the last thing on the Dashboard, under the zone table: the totals, then one line per recovery, set
      out like the zone rows. The section takes the height that is left; its lines scroll inside it when there are more than fit. */
   .recs { flex: 1 1 0; min-height: 7rem; width: 100%; max-width: 640px; padding: 0 0.6rem; display: flex; flex-direction: column; gap: 0.3rem; overflow: hidden; }
-  .card:has(#noBtMsg:not([hidden])) .recs { min-height: 0; }   /* in a browser without Bluetooth the notice about it comes first: the recoveries give way, so that it and the device row stay on the screen */
+  .card:has(#noBtMsg:not([hidden])) .recs { min-height: 0; }   /* in a browser without Bluetooth the notice about it comes first: the recoveries give way, so that it stays on the screen */
   .rec-sum { display: grid; grid-template-columns: 5rem 4.6rem 3.2rem 3.8rem 5.6rem; justify-content: space-between; flex: 0 0 auto; white-space: nowrap; }
   /* The column heads and every line are 1.1rem high, and the list is cut to a whole number of them. So with the last line
      at the bottom, the first one shown starts right under the column heads instead of being sliced by them. */
@@ -184,9 +191,11 @@
   .tab::after { content: ''; position: absolute; inset: -0.3rem 0 -0.36rem; }   /* a touch a little above the track, or under it at the edge of the screen, still lands on it */
   .tab.on { background: #fff; color: var(--blue); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22); }
   .tab:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
-  /* The Dashboard gives the switch its room at the bottom, under the device row, and takes the band at the top back in which
-     the tabs stood: nothing on it loses height. Under the storage warning it starts lower. */
+  /* The Dashboard gives the switch its room at the bottom, under the recoveries, and takes the band at the top back in which
+     the tabs stood. Under the storage warning it starts lower. The room at the bottom is an empty last row, not padding:
+     the chart's height is a share of the card's, and padding would take from it. (0.6rem is the card's own gap before that row.) */
   .card { padding-top: var(--bar-h, 0px); }
+  .card::after { content: ''; flex: none; width: 100%; height: calc(var(--nav-h) + 0.4rem - 0.6rem); }
   .bpm-display { margin-top: -1.6rem; }
   /* the Sessions and Profile views lie over the dashboard, from the top (or from the storage warning) down to the switch */
   #sessPanel, #profPanel { top: max(env(safe-area-inset-top, 0px), var(--bar-h, 0px)); padding-top: 0.6rem; padding-bottom: calc(var(--nav-h) + 0.45rem + env(safe-area-inset-bottom, 0px)); }
@@ -234,6 +243,15 @@
       <div class="rrow"><span class="rate-val" id="maxVal">--</span><span class="rate-lbl">max</span></div>
       <div class="rrow"><span class="rate-val" id="veloVal">--</span><span class="rate-lbl">30/300s</span></div>
     </div>
+  </div>
+
+  <div class="status">
+    <span id="statusText">HRM Device: Not Connected</span>
+    <span id="battWrap" hidden>
+      <svg width="26" height="13" viewBox="0 0 26 13" aria-hidden="true"><rect x="0.5" y="0.5" width="22" height="12" rx="2.5" fill="none" stroke="#333"/><rect x="23.5" y="3.5" width="2" height="6" rx="1" fill="#333"/><rect id="battFill" x="2" y="2" width="0" height="9" rx="1.5" fill="#1e8e3e"/></svg>
+      <span id="battPct">--%</span>
+    </span>
+    <button class="btn btn-reset btn-sm" id="discBtn" type="button" hidden>Disconnect</button>
   </div>
 
   <div class="stats-row">
@@ -287,30 +305,10 @@
     Web Bluetooth is not available here.<br>
     Open this page in Chrome or Edge (desktop or Android) from its own address.
   </div>
-
-  <div class="status">
-    <span id="statusText">HRM Device: Not Connected</span>
-    <span id="battWrap" hidden>
-      <svg width="26" height="13" viewBox="0 0 26 13" aria-hidden="true"><rect x="0.5" y="0.5" width="22" height="12" rx="2.5" fill="none" stroke="#333"/><rect x="23.5" y="3.5" width="2" height="6" rx="1" fill="#333"/><rect id="battFill" x="2" y="2" width="0" height="9" rx="1.5" fill="#1e8e3e"/></svg>
-      <span id="battPct">--%</span>
-    </span>
-    <button class="btn btn-reset btn-sm" id="discBtn" type="button" hidden>Disconnect</button>
-  </div>
 </div>
 
 <div class="sess" id="sessPanel" hidden>
-  <div class="imp" id="impBox" hidden>
-    <div class="sess-note" id="impNote"></div>
-    <textarea id="impText" rows="5" spellcheck="false" autocomplete="off" placeholder="Paste the text from Copy all here"></textarea>
-    <div class="grp">
-      <input type="file" id="impFile" accept=".json,.txt,application/json,text/plain">
-      <button class="btn btn-interval btn-sm" id="impGo" type="button">Import</button>
-      <button class="btn btn-reset btn-sm" id="impCancel" type="button">Cancel</button>
-    </div>
-  </div>
-  <div class="sess-list" id="sessList"></div>
-  <div class="sess-note" id="sessNote">Tick two or more sessions to join them into one.</div>
-  <div class="sess-foot">
+  <div class="sess-bar">
     <div class="grp">
       <button class="btn btn-connect btn-sm" id="sessBackup" type="button">Back up</button>
       <button class="btn btn-interval btn-sm" id="sessExport" type="button">Copy all</button>
@@ -321,7 +319,20 @@
       <button class="btn btn-interval btn-sm" id="sessJoin" type="button" disabled>Join</button>
     </div>
   </div>
-  <div class="sess-info" id="sessInfo"></div>
+  <div class="imp" id="impBox" hidden>
+    <div class="sess-note" id="impNote"></div>
+    <textarea id="impText" rows="5" spellcheck="false" autocomplete="off" placeholder="Paste the text from Copy all here"></textarea>
+    <div class="grp">
+      <input type="file" id="impFile" accept=".json,.txt,application/json,text/plain">
+      <button class="btn btn-interval btn-sm" id="impGo" type="button">Import</button>
+      <button class="btn btn-reset btn-sm" id="impCancel" type="button">Cancel</button>
+    </div>
+  </div>
+  <div class="sess-list" id="sessList"></div>
+  <div class="sess-info">
+    <span class="k">Note</span><span id="sessNote"></span>
+    <div id="sessInfo"></div>
+  </div>
 </div>
 
 <div class="sess" id="profPanel" hidden>
@@ -348,7 +359,7 @@
   <div class="prof-info">
     <span class="k">Calories</span><span id="labNote"></span>
     <span class="k">Sessions</span><span>Kept in this browser only. Back up on the Sessions tab.</span>
-    <span class="k">Version</span><span class="ver">v2.35</span>
+    <span class="k">Version</span><span class="ver">v2.36</span>
   </div>
 </div>
 
@@ -716,15 +727,13 @@
       </div>`; }).join('');
     fillListStats();
   }
-  // What can be done with the ticked sessions, and the line of text above the buttons
+  // What can be done with the ticked sessions. The note at the bottom says only what has just happened or why something cannot
+  // be done; it is empty otherwise, and then takes no room.
   function updateSelBtns() {
     const n = selected.size;
     $('sessJoin').disabled = n < 2 || connected;   // the readings coming in would go into the other session
     $('sessDel').disabled = n < 1;
-    $('sessNote').textContent = connected ? 'Recording. Tap Disconnect or End to open others.'
-      : n === 0 ? 'Tap a date to open that session. Tick sessions to join or delete them.'
-      : n === 1 ? '1 session ticked. Delete removes it; tick another to join them.'
-      : `${n} sessions ticked. Join makes a new one and keeps the originals.`;
+    $('sessNote').textContent = connected ? 'Recording. Tap Disconnect or End to open others.' : '';
   }
   // Delete works on the ticked sessions. Like Reset and End it wants a second tap within 3 s (the viewer shows no confirm dialogs).
   let delArm = null;
@@ -911,11 +920,13 @@
   }
   function renderInfo() {
     const el = $('sessInfo'), m = loadMeta(), parts = [];
-    parts.push(store.db ? 'Stored in this browser’s database' : 'Stored in this browser’s small storage (database unavailable)');
+    parts.push(store.db ? 'This browser’s database' : 'This browser’s small storage (database unavailable)');
     const days = m.lastBackup ? Math.floor((Date.now() - m.lastBackup) / 86400000) : null;
     const late = days == null || days >= 7;
-    const bk = m.lastBackup ? `Last backup ${fmtDate(m.lastBackup)}${days >= 1 ? ` (${days} day${days === 1 ? '' : 's'} ago)` : ''}` : 'Never backed up';
-    el.innerHTML = esc(parts[0]) + '<span id="sessUse"></span> · <span class="' + (late ? 'late' : '') + '">' + esc(bk) + (late ? ' — tap Back up' : '') + '</span>';
+    const bk = m.lastBackup ? `${fmtDate(m.lastBackup)}${days >= 1 ? ` (${days} day${days === 1 ? '' : 's'} ago)` : ''}` : 'Never backed up';
+    // two lines, each a word in bold and then the detail
+    el.innerHTML = '<span class="k">Storage</span><span>' + esc(parts[0]) + '<span id="sessUse"></span></span>'
+      + '<span class="k">Backup</span><span class="' + (late ? 'late' : '') + '">' + esc(bk) + (late ? ' — tap Back up' : '') + '</span>';
     try {
       navigator.storage && navigator.storage.estimate && navigator.storage.estimate().then(e => {
         const u = $('sessUse'); if (!u || !e || !e.quota) return;
