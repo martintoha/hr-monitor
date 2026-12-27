@@ -310,18 +310,17 @@
 <div class="sess" id="sessPanel" hidden>
   <div class="sess-bar">
     <div class="grp">
-      <button class="btn btn-connect btn-sm" id="sessBackup" type="button">Back up</button>
-      <button class="btn btn-interval btn-sm" id="sessExport" type="button">Copy all</button>
+      <button class="btn btn-connect btn-sm" id="sessBackup" type="button">Back Up All</button>
       <button class="btn btn-interval btn-sm" id="sessImport" type="button">Import</button>
     </div>
     <div class="grp">
       <button class="btn btn-reset btn-sm" id="sessDel" type="button" disabled>Delete</button>
-      <button class="btn btn-interval btn-sm" id="sessJoin" type="button" disabled>Join</button>
+      <button class="btn btn-interval btn-sm" id="sessJoin" type="button" disabled>Merge</button>
     </div>
   </div>
   <div class="imp" id="impBox" hidden>
     <div class="sess-note" id="impNote"></div>
-    <textarea id="impText" rows="5" spellcheck="false" autocomplete="off" placeholder="Paste the text from Copy all here"></textarea>
+    <textarea id="impText" rows="5" spellcheck="false" autocomplete="off" placeholder="Paste a backup’s text here"></textarea>
     <div class="grp">
       <input type="file" id="impFile" accept=".json,.txt,application/json,text/plain">
       <button class="btn btn-interval btn-sm" id="impGo" type="button">Import</button>
@@ -359,7 +358,7 @@
   <div class="prof-info">
     <span class="k">Calories</span><span id="labNote"></span>
     <span class="k">Sessions</span><span>Kept in this browser only. Back up on the Sessions tab.</span>
-    <span class="k">Version</span><span class="ver">v2.36</span>
+    <span class="k">Version</span><span class="ver">v2.37</span>
   </div>
 </div>
 
@@ -459,7 +458,7 @@
   function storeOk() { if (store.failed && !store.lost.size) { store.failed = false; $('storeBar').hidden = true; barHeight(); } }
   // how much room the warning takes: the three views start below it
   function barHeight() { try { document.documentElement.style.setProperty('--bar-h', ($('storeBar').hidden ? 0 : $('storeBar').offsetHeight) + 'px'); } catch (_) { } }
-  const FULL_MSG = 'Not saving: storage is full or blocked. Tap Sessions → Back up now, then delete old sessions.';
+  const FULL_MSG = 'Not saving: storage is full or blocked. Tap Sessions → Back Up All, then delete old sessions.';
   function lsGet(k) { const v = store.map.get(k); return v == null ? null : v; }
   function lsSet(k, v) {
     store.map.set(k, v);
@@ -823,7 +822,7 @@
   function closePanel() { showTab('dash'); }
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  // ---------- Copy all / Import: move sessions between copies of the app (each address has its own storage) ----------
+  // ---------- Import, and the text of a backup: move sessions between copies of the app (each address has its own storage) ----------
   function exportAll() {
     if (currentId && history.length) saveSession();
     const idx = loadIndex(), records = {};
@@ -841,19 +840,11 @@
     ta.focus(); if (mode === 'export') ta.select();
   }
   function hideBox() { $('impBox').hidden = true; $('impBox').dataset.mode = ''; $('impText').value = ''; }
-  function onExport() {
-    const { text, n } = exportAll();
-    if (!n) { $('sessNote').textContent = 'No sessions to copy.'; return; }
-    const size = `${n} session${n === 1 ? '' : 's'} and your settings, ${Math.round(text.length / 1024)} KB`;
-    const p = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(text) : Promise.reject();
-    p.then(() => { hideBox(); $('sessNote').textContent = `Copied ${size}. Open the other copy of the app, then Sessions → Import and paste.`; },
-           () => showBox('export', text, `Copying was blocked. Select all of this text and copy it (${size}).`));
-  }
   function importText(text) {
     let data = null;
     try { data = JSON.parse(text); } catch (_) { }
     if (!data || data.kind !== 'hrm-sessions' || !Array.isArray(data.index) || !data.records || typeof data.records !== 'object')
-      return { ok: false, msg: 'That isn’t session data from Copy all. Paste all of it, from the first { to the last }.' };
+      return { ok: false, msg: 'That isn’t a backup from this app. Paste all of its text, from the first { to the last }.' };
     const filled = importSettings(data.settings, !data.index.length);
     if (currentId && history.length) saveSession();
     const idx = loadIndex();
@@ -926,7 +917,7 @@
     const bk = m.lastBackup ? `${fmtDate(m.lastBackup)}${days >= 1 ? ` (${days} day${days === 1 ? '' : 's'} ago)` : ''}` : 'Never backed up';
     // two lines, each a word in bold and then the detail
     el.innerHTML = '<span class="k">Storage</span><span>' + esc(parts[0]) + '<span id="sessUse"></span></span>'
-      + '<span class="k">Backup</span><span class="' + (late ? 'late' : '') + '">' + esc(bk) + (late ? ' — tap Back up' : '') + '</span>';
+      + '<span class="k">Backup</span><span class="' + (late ? 'late' : '') + '">' + esc(bk) + (late ? ' — tap Back Up All' : '') + '</span>';
     try {
       navigator.storage && navigator.storage.estimate && navigator.storage.estimate().then(e => {
         const u = $('sessUse'); if (!u || !e || !e.quota) return;
@@ -936,8 +927,7 @@
     } catch (_) { }
   }
   $('sessBackup').addEventListener('click', onBackup);
-  $('sessExport').addEventListener('click', onExport);
-  $('sessImport').addEventListener('click', () => showBox('import', '', 'Paste the text from Copy all, or choose a backup file.'));
+  $('sessImport').addEventListener('click', () => showBox('import', '', 'Choose a backup file, or paste its text.'));
   $('impCancel').addEventListener('click', hideBox);
   $('impGo').addEventListener('click', onImportGo);
   $('impFile').addEventListener('change', async (e) => {
@@ -980,7 +970,7 @@
     const merged = []; for (const p of readings) if (!merged.length || p.t > merged[merged.length - 1].t) merged.push(p);
     ivs.sort((a, b) => a.startT - b.startT); ivs.forEach((iv, i) => { iv.num = i + 1; if (iv.endT == null) iv.endT = iv.autoEndT || iv.startT; });
     if (!merged.length) return;
-    currentId = newId(); currentName = fmtDate(merged[0].t) + ' (joined)'; ended = false;
+    currentId = newId(); currentName = fmtDate(merged[0].t) + ' (merged)'; ended = false;
     replay(merged, ivs);
     saveSession(); clearLive(); closePanel();
   }
@@ -1911,7 +1901,7 @@
   confirmTap('endBtn', 'save and end session', endSession);
   confirmTap('discBtn', 'disconnect', disconnect);
   for (const [id, name] of [['tabDash', 'dash'], ['tabSess', 'sess'], ['tabProf', 'prof']]) $(id).addEventListener('click', () => showTab(name));
-  $('storeBar').addEventListener('click', openPanel);         // a tap on the warning leads to Sessions, where Back up is
+  $('storeBar').addEventListener('click', openPanel);         // a tap on the warning leads to Sessions, where Back Up All is
   $('sessJoin').addEventListener('click', joinSelected);
   $('intervalBtn').addEventListener('click', () => startInterval(0));
   $('auto8Btn').addEventListener('click', () => startInterval(8));
