@@ -183,14 +183,18 @@
   .rline .note { font-family: var(--sans); line-height: 0; }   /* words in a line of figures; no line box of their own, so their line is as tall as the others in any font */
   .rec-empty { font-family: var(--sans); font-size: 0.72rem; color: var(--num); padding-top: 0.2rem; }
   /* The three views, Dashboard / Sessions / Profile, are chosen with one switch at the bottom of the screen (v2.34; until then
-     three words at the very top): a track with three positions, the one in use raised. --nav-h is the room it takes.
-     Its height (v2.35) is halfway between the low switch it first was, 1.6rem, and a phone app's bottom bar, 3.3rem. */
-  :root { --nav-h: 2.65rem; }
-  .tabs { position: fixed; left: 0.8rem; right: 0.8rem; bottom: calc(0.2rem + env(safe-area-inset-bottom, 0px)); z-index: 55; height: 2.45rem; display: flex; padding: 0.16rem; background: #e9ecf1; border-radius: 0.7rem; white-space: nowrap; }
-  .tab { position: relative; flex: 1 1 0; min-width: 0; padding: 0; border: none; border-radius: 0.56rem; background: none; cursor: pointer; font: 600 0.9rem var(--sans); color: #3c4043; }
-  .tab::after { content: ''; position: absolute; inset: -0.3rem 0 -0.36rem; }   /* a touch a little above the track, or under it at the edge of the screen, still lands on it */
-  .tab.on { background: #fff; color: var(--blue); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22); }
-  .tab:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+     three words at the very top). Since v2.38 it is a small pill in the middle of the bottom edge, as in the Watch Dial Time
+     app: a white capsule with a thin rule, as wide as its three words, the position in use filled blue. --nav-h is its room. */
+  :root { --nav-h: 2.15rem; }
+  .tabs { position: fixed; left: 0; right: 0; bottom: calc(0.25rem + env(safe-area-inset-bottom, 0px)); z-index: 55; width: fit-content; height: 1.9rem; margin: 0 auto; display: flex; padding: 0.14rem; background: #fff; border: 1px solid #d5dae2; border-radius: 999px; white-space: nowrap; }
+  .tab { position: relative; flex: none; padding: 0 0.8rem; border: none; border-radius: 999px; background: none; cursor: pointer; font: 600 0.88rem var(--sans); color: #3c4043; }
+  /* a position is tapped over more than it shows: up into the gap above the pill, down to the edge of the screen, and the two
+     outer ones a little beyond its ends */
+  .tab::after { content: ''; position: absolute; inset: -0.55rem 0 -0.46rem; }
+  .tab:first-child::after { left: -1.2rem; }
+  .tab:last-child::after { right: -1.2rem; }
+  .tab.on { background: var(--blue); color: #fff; }
+  .tab:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
   /* The Dashboard gives the switch its room at the bottom, under the recoveries, and takes the band at the top back in which
      the tabs stood. Under the storage warning it starts lower. The room at the bottom is an empty last row, not padding:
      the chart's height is a share of the card's, and padding would take from it. (0.6rem is the card's own gap before that row.) */
@@ -358,7 +362,7 @@
   <div class="prof-info">
     <span class="k">Calories</span><span id="labNote"></span>
     <span class="k">Sessions</span><span>Kept in this browser only. Back up on the Sessions tab.</span>
-    <span class="k">Version</span><span class="ver">v2.37</span>
+    <span class="k">Version</span><span class="ver">v2.38</span>
   </div>
 </div>
 
