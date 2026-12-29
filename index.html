@@ -127,7 +127,7 @@
   #sessList { gap: 0; }
   /* one line per session: tick box, date (a tap on it opens the session), duration, kcal, best 60 s recovery, time in zone 3
      and above. Fixed columns, so nothing wraps and nothing moves. */
-  .srow { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) 3.9rem 2.8rem 3.7rem 3.3rem; gap: 0.4rem; align-items: center; flex: none; min-height: 2rem; padding: 0 0.2rem; border-bottom: 1px solid var(--track); white-space: nowrap; }
+  .srow { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) 3.9rem 2.7rem 2.9rem 3.1rem; gap: 0.4rem; align-items: center; flex: none; min-height: 2rem; padding: 0 0.2rem; border-bottom: 1px solid var(--track); white-space: nowrap; }
   /* The list is a column that scrolls when it is longer than the screen. No line of it may give way then (flex: none above): the
      header row, the only one without a set height, was squeezed flat, with its rule drawn through its words (v2.31). */
   .srow.shd { position: sticky; top: 0; z-index: 1; background: var(--bg); min-height: 0; padding-bottom: 0.22rem; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink); border-bottom-color: var(--line); }
@@ -364,7 +364,7 @@
   <div class="prof-info">
     <span class="k">Calories</span><span id="labNote"></span>
     <span class="k">Sessions</span><span>Kept in this browser only. Back up on the Sessions tab.</span>
-    <span class="k">Version</span><span class="ver">v2.40</span>
+    <span class="k">Version</span><span class="ver">v2.42</span>
   </div>
 </div>
 
@@ -568,6 +568,14 @@
   function decode(t0, r) { const out = []; let t = t0; for (let i = 0; i < r.length; i += 2) { t += r[i]; out.push({ t, bpm: r[i + 1] }); } return out; }
   const storedIntervals = () => intervals.map(iv => ({ num: iv.num, startT: iv.startT, endT: iv.endT, startBpm: iv.startBpm, endBpm: iv.endBpm, autoEndT: iv.autoEndT ?? null }));
   const fmtDate = (ms) => new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  // On the Sessions tab a date is written in full, in an order that sorts: 2026-12-28 4:51 PM (v2.42). In the list an hour of one
+  // figure has a blank as wide as a figure before it (U+2007), so that the times of all rows stand in line. The list shows when
+  // a session's first reading came in. The name a session is stored under stays what it was ("Dec 28, 4:51 PM", after a merge
+  // with " (merged)" or, from older versions, " (joined)" at its end); it is shown, without that ending, only for a session
+  // whose start is not known.
+  const fmtStamp = (ms, inLine) => { const d = new Date(ms), p = (n) => String(n).padStart(2, '0'), h = d.getHours(), h12 = h % 12 || 12;
+    return isNaN(d) ? '' : `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${inLine && h12 < 10 ? '\u2007' : ''}${h12}:${p(d.getMinutes())} ${h < 12 ? 'AM' : 'PM'}`; };
+  const sessLabel = (s) => (typeof s.start === 'number' && s.start > 0 && fmtStamp(s.start, true)) || String(s.name || '').replace(/ \((?:merged|joined)\)$/, '');
   const newId = () => 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
   function saveSession() {
@@ -716,15 +724,15 @@
     renderInfo();
     const list = sessionsSorted(), isCur = (s) => s.id === currentId && !ended; selected.clear(); disarmDelete(); updateSelBtns();
     if (!list.length) { $('sessList').innerHTML = '<div class="sess-empty">No saved sessions yet. One is created automatically when the first heart-rate reading arrives.</div>'; return; }
-    // one line per session: the date opens it (the one on the Dashboard: leads back there); then how long, kcal, its best
+    // one line per session: the date and time it began open it (the one on the Dashboard: leads back there); then how long, kcal, its best
     // 60 s recovery and its time in zone 3 and above
-    const head = '<div class="srow shd"><span></span><span>Date</span><span class="r">Duration</span><span class="r">kcal</span><span class="r">Rcvr60</span><span class="r">Z3+</span></div>';
+    const head = '<div class="srow shd"><span></span><span>Date</span><span class="r">Duration</span><span class="r">kcal</span><span class="r">Rec60</span><span class="r">Z3+</span></div>';
     $('sessList').innerHTML = head + list.map(s => {
       const st = sessionStats(s);
       return `
       <div class="srow${isCur(s) ? ' cur' : ''}" data-id="${esc(s.id)}"${st ? '' : ' data-todo'}>
         <span class="stick"><input type="checkbox" data-sel id="sel-${esc(s.id)}" aria-label="Select session"><label for="sel-${esc(s.id)}"></label></span>
-        <button class="sname" data-open type="button"${connected && !isCur(s) ? ' disabled' : ''}>${esc(s.name)}</button>
+        <button class="sname" data-open type="button"${connected && !isCur(s) ? ' disabled' : ''}>${esc(sessLabel(s))}</button>
         <span class="snum">${fmtElapsed(s.dur || 0).slice(0, -2)}</span>
         <span class="snum">${esc(s.kcal ?? '--')}</span>
         <span class="snum" data-best>${st ? fmtBest(st) : '…'}</span>
@@ -920,7 +928,7 @@
     parts.push(store.db ? 'This browser’s database' : 'This browser’s small storage (database unavailable)');
     const days = m.lastBackup ? Math.floor((Date.now() - m.lastBackup) / 86400000) : null;
     const late = days == null || days >= 7;
-    const bk = m.lastBackup ? `${fmtDate(m.lastBackup)}${days >= 1 ? ` (${days} day${days === 1 ? '' : 's'} ago)` : ''}` : 'Never backed up';
+    const bk = m.lastBackup ? `${fmtStamp(m.lastBackup)}${days >= 1 ? ` · ${days} day${days === 1 ? '' : 's'} ago` : ''}` : 'Never backed up';
     // two lines, each a word in bold and then the detail
     el.innerHTML = '<span class="k">Storage</span><span>' + esc(parts[0]) + '<span id="sessUse"></span></span>'
       + '<span class="k">Backup</span><span class="' + (late ? 'late' : '') + '">' + esc(bk) + (late ? ' — tap Back Up All' : '') + '</span>';
