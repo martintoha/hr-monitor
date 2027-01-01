@@ -57,8 +57,11 @@
   .stat-note { font-family: var(--sans); font-size: 0.55rem; color: var(--ink); letter-spacing: 0.04em; }
 
   /* Chart */
+  /* --host-bar: the height of a row that a host shows above the page, which is then that much lower than the screen. Only the copy
+     in Claude sets it; on a page of its own it is nothing. The chart is 26% of screen and row together, so the row's room comes
+     out of the recoveries; only when they are down to their least does the chart give way, as far as 26% of the page. (v2.43) */
   .chart-wrap {
-    width: 100%; height: 26%; flex: 0 0 auto; position: relative;
+    width: 100%; height: calc(26% + 0.26 * var(--host-bar, 0px)); min-height: 26%; flex: 0 1 auto; position: relative;
     border-top: 1.5px solid var(--line); border-bottom: 1.5px solid var(--line);
     overflow: hidden; background: var(--panel); box-shadow: inset 0 1px 4px rgba(0,0,0,0.04);
   }
@@ -364,7 +367,7 @@
   <div class="prof-info">
     <span class="k">Calories</span><span id="labNote"></span>
     <span class="k">Sessions</span><span>Kept in this browser only. Back up on the Sessions tab.</span>
-    <span class="k">Version</span><span class="ver">v2.42</span>
+    <span class="k">Version</span><span class="ver">v2.43</span>
   </div>
 </div>
 
