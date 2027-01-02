@@ -190,7 +190,7 @@
      as wide and as tall as the switch of v2.35 to v2.37, with three equal positions, the one in use on a grey ground (v2.39; v2.38
      had a small pill in the middle, the position in use filled blue). --nav-h is the room it takes. */
   :root { --nav-h: 2.65rem; }
-  .tabs { position: fixed; left: 0.8rem; right: 0.8rem; bottom: calc(0.2rem + env(safe-area-inset-bottom, 0px)); z-index: 55; height: 2.45rem; display: flex; padding: 2px; background: #fff; border: 1px solid #d5dae2; border-radius: 999px; white-space: nowrap; }
+  .tabs { position: fixed; left: 0.8rem; right: calc(0.8rem + var(--cmt-w, 0px)); bottom: calc(0.2rem + env(safe-area-inset-bottom, 0px)); z-index: 55; height: 2.45rem; display: flex; padding: 2px; background: #fff; border: 1px solid #d5dae2; border-radius: 999px; white-space: nowrap; }
   .tab { position: relative; flex: 1 1 0; min-width: 0; padding: 0; border: none; border-radius: 999px; background: none; cursor: pointer; font: 600 0.9rem var(--sans); color: #3c4043; display: flex; align-items: center; justify-content: center; }
   /* Each word is centred on its capitals (v2.40): where the browser can trim a line to the top of the capitals and the line the
      letters stand on, the word is that tall, and so sits in the middle of its position. (Left to itself a line is centred on the
@@ -232,10 +232,16 @@
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
   /* ---------- Comments ----------
-     A finger held on one spot writes a comment, so a held finger picks up no text (the boxes keep theirs). The sheet that takes
-     the comment lies at the top, clear of the keyboard and, where there is room, of what was held; the panel that lists and sends them lies over the Profile view. */
-  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  input, textarea { -webkit-user-select: text; user-select: text; }
+     A round button beside the switch turns commenting on and off; the switch gives it its room (--cmt-w). While it is on a frame
+     runs round the screen. The sheet that takes a comment lies at the top, clear of the keyboard and, where there is room, of what
+     was tapped; the panel that lists and sends them lies over the Profile view. */
+  :root { --cmt-w: 2.85rem; }          /* the button and the gap between it and the switch */
+  .cmt-btn { position: fixed; right: 0.8rem; bottom: calc(0.2rem + env(safe-area-inset-bottom, 0px)); z-index: 55; width: 2.45rem; height: 2.45rem; padding: 0; display: flex; align-items: center; justify-content: center; border: 1px solid #d5dae2; border-radius: 50%; background: #fff; color: #3c4043; cursor: pointer; }
+  .cmt-btn svg { width: 1.3rem; height: 1.3rem; pointer-events: none; }
+  .cmt-btn::after { content: ''; position: absolute; inset: -0.3rem -0.6rem -0.36rem -0.2rem; }
+  .cmt-btn.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .cmt-btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .cmt-frame { position: fixed; inset: 0; z-index: 54; border: 3px solid var(--blue); pointer-events: none; }
   .cmt-lnk { position: relative; padding: 0; border: none; background: none; font: inherit; font-weight: 600; color: var(--blue); text-decoration: underline; text-underline-offset: 0.14em; cursor: pointer; }
   .cmt-lnk::after { content: ''; position: absolute; inset: -0.55rem -0.6rem; }
   .cmt-lnk:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
@@ -285,6 +291,8 @@
   <button class="tab" id="tabSess" type="button" role="tab" aria-selected="false"><span>Sessions</span></button>
   <button class="tab" id="tabProf" type="button" role="tab" aria-selected="false"><span>Profile</span></button>
 </div>
+<button class="cmt-btn" id="cmtBtn" type="button" aria-label="Comment on the app" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v10.5H10l-4 3.5v-3.5H4.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+<div class="cmt-frame" id="cmtFrame" hidden></div>
 <div class="card">
 
   <div class="bpm-display">
@@ -416,7 +424,7 @@
     <span class="k">Calories</span><span id="labNote"></span>
     <span class="k">Sessions</span><span>Kept in this browser only. Back up on the Sessions tab.</span>
     <span class="k cmt-k">Comments</span><span class="cmt-v"><span id="cmtLine"></span> <button class="cmt-lnk" id="cmtOpen" type="button">Open</button></span>
-    <span class="k">Version</span><span class="ver">v2.44</span>
+    <span class="k">Version</span><span class="ver">v2.45</span>
   </div>
 </div>
 
@@ -1994,13 +2002,13 @@
   new ResizeObserver(() => { if (canvas.width !== Math.round(canvas.clientWidth * (window.devicePixelRatio || 1))) resizeCanvas(); }).observe(canvas);
 
   // ---------- Comments ----------
-  // Hold anything for a moment and a small sheet takes a comment on it. Comments wait in this browser until Send files them, as
+  // With the comment button on, a tap on anything opens a small sheet that takes a comment on it. Comments wait in this browser until Send files them, as
   // one issue, in a private GitHub repo of the owner's. A Claude scheduled task that watches that repo does the work and puts the
   // result in next/ beside this page, with a few words about it in next/about.json; Publish (a "publish" label on the issue) asks
   // it to make that version this one. The repo's name and the token that may file issues there are typed in on the Comments
   // panel and kept in this browser only: they are in no backup and not in this file. A host that has comments of its own
   // (Claude's viewer, see --host-bar) gets none of this.
-  const CMT_KEY = 'hr-comments', GH_KEY = 'hr-github', GH_API = 'https://api.github.com/repos/', HOLD_MS = 550, HOLD_MOVE = 10, CMT_POLL_MS = 60000, CMT_DAY = 86400000;
+  const CMT_KEY = 'hr-comments', GH_KEY = 'hr-github', GH_API = 'https://api.github.com/repos/', CMT_POLL_MS = 60000, CMT_DAY = 86400000;
   const HOSTED = !!getComputedStyle(document.documentElement).getPropertyValue('--host-bar').trim();
   const VERSION = document.querySelector('.ver').textContent.trim().replace(/^v/, '');
   const ON_TRIAL = /\/next\/(index\.html)?$/.test(location.pathname);                 // this page is a version on trial
@@ -2008,7 +2016,7 @@
   const CMT_NAMES = { bpmVal: 'heart rate', bpmTag: 'BPM label', bigConnect: 'Connect button', statusText: 'device line', battWrap: 'battery', spark: 'chart',
     zoneRows: 'zones', recSum: 'recoveries summary', recList: 'recoveries', sessList: 'sessions list', sessInfo: 'storage note', tabs: 'bottom switch' };
   let cmt = { waiting: [], sent: [], pub: null, unseen: false, candSeen: '' }, gh = { repo: '', token: '' }, cand = null, liveV = null, cmtErr = '', cmtBusy = false, cmtTimer = null;
-  let holdTimer = null, holdAt = null, holdLost = null, holdSwallow = false, holdSwallowUntil = 0, lastTouch = false, cmtDraft = null, armTimer = null;
+  let cmtMode = false, cmtDraft = null, armTimer = null;
   const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
     for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
     return false; };
@@ -2033,10 +2041,12 @@
   }
   function cmtNote(msg, bad) { vtext($('cmtNote'), msg || ''); $('cmtNote').classList.toggle('bad', !!bad); }
 
-  // What was held: a name for the owner to read, and where and how it stood on the screen for whoever makes the change
+  // What was tapped: a name for the owner to read, and where and how it stood on the screen for whoever makes the change.
+  // A box is named by its row; what is typed in it is not part of the comment.
   function describe(el) {
+    const box = el.matches('input, select, textarea'), row = box && el.closest('label') && el.closest('label').querySelector('.pl');
     let named = el; while (named && named !== document.body && !CMT_NAMES[named.id]) named = named.parentElement;
-    const own = (el.innerText || '').replace(/\s+/g, ' ').trim(), short = own && own.length <= 28 ? own : '';
+    const own = box ? '' : (el.innerText || '').replace(/\s+/g, ' ').trim(), short = box ? (row ? row.textContent.trim() + ' box' : '') : own && own.length <= 28 ? own : '';
     const name = [named && CMT_NAMES[named.id], short].filter(Boolean).join(': ') || el.id || (typeof el.className === 'string' && el.className.trim().split(/\s+/)[0]) || el.tagName.toLowerCase();
     const path = [];
     for (let n = el; n && n !== document.body && path.length < 6; n = n.parentElement) {
@@ -2048,35 +2058,20 @@
       type: `${cs.fontSize} ${cs.fontWeight} ${cs.fontFamily.split(',')[0].replace(/['"]/g, '').trim()}`, color: cs.color };
   }
 
-  // A finger (or the mouse button) that stays down on one spot writes a comment. The browser's own long press is the same sign.
-  function holdStop() { clearTimeout(holdTimer); holdTimer = null; holdAt = null; }
-  function holdStart(e) {
-    holdStop(); holdSwallow = false; lastTouch = e.pointerType === 'touch';       // a new touch: the one before it is over, whatever became of it
-    const el = e.target instanceof Element ? e.target : null;
-    if (!el || e.button > 0 || e.isPrimary === false || !$('cmtSheet').hidden || el.closest('input, textarea, select, #cmtSheet')) return;
-    holdAt = { x: e.clientX, y: e.clientY, el };
-    holdTimer = setTimeout(holdFire, HOLD_MS);
+  // The comment button beside the switch turns commenting on and off. While it is on, a tap on anything in the three views is a
+  // comment on that thing and does nothing else: no button acts, no box takes the cursor. The switch, the button itself and the
+  // Comments panel go on working, so that one can change views and send. It is off on every start, and when the page is put away.
+  function setMode(on) {
+    cmtMode = !!on;
+    $('cmtBtn').classList.toggle('on', cmtMode); $('cmtBtn').setAttribute('aria-pressed', String(cmtMode)); $('cmtFrame').hidden = !cmtMode;
+    if (cmtMode) say('Tap anything to comment.', 3000); else if (!$('cmtSheet').hidden) closeSheet();
   }
-  function holdMove(e) { if (holdAt && Math.hypot(e.clientX - holdAt.x, e.clientY - holdAt.y) > HOLD_MOVE) holdStop(); }
-  function holdUp() { holdStop(); if (holdSwallow) { holdSwallow = false; holdSwallowUntil = Date.now() + 400; } }
-  function holdCancel() { if (holdAt) holdLost = { el: holdAt.el, t: Date.now() }; holdUp(); }   // the browser took the touch over; its long press may follow
-  function holdFire(lost) {
-    const el = lost && lost.el ? lost.el : holdAt && holdAt.el;
-    holdStop(); holdLost = null;
-    if (!el || !el.isConnected || !$('cmtSheet').hidden) return;
-    if (lost) holdSwallowUntil = Date.now() + 400; else holdSwallow = true;      // the finger is still down, or (lost) has just been taken over
-    openSheet(el);
-    try { if (navigator.vibrate) navigator.vibrate(12); } catch (_) { }
-  }
-  function holdMenu(e) {
-    if (!lastTouch || (e.target instanceof Element && e.target.closest('input, textarea, select'))) return;
-    e.preventDefault();
-    if (holdAt) holdFire(); else if (holdLost && Date.now() - holdLost.t < 400) holdFire(holdLost);
-  }
-  function holdClick(e) {           // the tap that ends a hold belongs to the hold, not to the button under it
-    if ((holdSwallow || Date.now() < holdSwallowUntil) && !(e.target instanceof Element && e.target.closest('#cmtSheet'))) {
-      e.stopPropagation(); e.preventDefault(); holdSwallow = false; holdSwallowUntil = 0;
-    }
+  const modeFree = (t) => !(t instanceof Element) || !!t.closest('#tabs, #cmtBtn, #cmtPanel, #cmtOpen, #cmtSheet, #cmtShade');
+  function modeDown(e) { if (cmtMode && !modeFree(e.target)) e.preventDefault(); }     // no box takes the cursor, no list of choices opens
+  function modeClick(e) {
+    if (!cmtMode || modeFree(e.target)) return;
+    e.preventDefault(); e.stopPropagation();
+    if ($('cmtSheet').hidden) openSheet(e.target);
   }
   function openSheet(el) {
     cmtDraft = describe(el);
@@ -2085,7 +2080,7 @@
     const sh = $('cmtSheet'); sh.style.top = '';
     $('cmtOn').textContent = cmtDraft.label; $('cmtText').value = '';
     $('cmtShade').hidden = $('cmtMark').hidden = sh.hidden = false;
-    // at the top it would lie on what was held: then it goes under that, as long as it stays in the half the keyboard leaves free
+    // at the top it would lie on what was tapped: then it goes under that, as long as it stays in the half the keyboard leaves free
     const top0 = sh.getBoundingClientRect().top, h = sh.offsetHeight, under = Math.max(0, r.bottom) + 8;
     if (r.top < top0 + h + 4 && r.bottom > top0 - 4 && under + h <= innerHeight * 0.52) sh.style.top = under + 'px';
     $('cmtText').focus({ preventScroll: true });
@@ -2218,7 +2213,7 @@
   function cmtLine() {              // the line on the Profile tab, and the dot on its place in the switch
     const w = cmt.waiting.length, b = openBatch();
     vtext($('cmtLine'), cmt.pub ? `Publishing v${cmt.pub.v}.` : liveNews() ? `v${liveV} is live.` : ON_TRIAL ? `Trying v${VERSION}.` : candReady() ? `v${cand.version} is ready.`
-      : w ? `${w} waiting.` : b ? (b.reply ? 'Claude replied.' : 'Sent. Waiting for Claude.') : 'Hold anything to write one.');
+      : w ? `${w} waiting.` : b ? (b.reply ? 'Claude replied.' : 'Sent. Waiting for Claude.') : 'None waiting.');
     $('tabProf').classList.toggle('new', w > 0 || !!cmt.unseen);
   }
   function renderCmt() {
@@ -2240,7 +2235,7 @@
     $('cmtPub').hidden = acts !== 'ready'; $('cmtPub').disabled = cmtBusy || !set;
     $('cmtAgain').hidden = !(b || cmt.pub); $('cmtAgain').disabled = cmtBusy;
     const list = $('cmtList'); list.textContent = '';
-    if (!cmt.waiting.length) { const e = document.createElement('div'); e.className = 'cmt-empty'; e.textContent = 'No comments waiting. Hold anything in the app for a moment to write one.'; list.appendChild(e); }
+    if (!cmt.waiting.length) { const e = document.createElement('div'); e.className = 'cmt-empty'; e.textContent = 'No comments waiting. Turn on the comment button beside the switch, then tap anything.'; list.appendChild(e); }
     cmt.waiting.forEach((n) => {
       const row = document.createElement('div'), txt = document.createElement('div'), on = document.createElement('div'), note = document.createElement('div'), del = document.createElement('button');
       row.className = 'cmt-row'; on.className = 'cmt-what'; on.textContent = n.label; note.className = 'cmt-note'; note.textContent = n.note;
@@ -2255,12 +2250,9 @@
   function cmtInit() {
     if (HOSTED) return;
     cmtLoad();
-    document.addEventListener('pointerdown', holdStart, true);
-    document.addEventListener('pointermove', holdMove, { capture: true, passive: true });
-    document.addEventListener('pointerup', holdUp, true);
-    document.addEventListener('pointercancel', holdCancel, true);
-    document.addEventListener('contextmenu', holdMenu);
-    document.addEventListener('click', holdClick, true);
+    document.addEventListener('mousedown', modeDown, true);
+    document.addEventListener('click', modeClick, true);
+    $('cmtBtn').addEventListener('click', () => setMode(!cmtMode));
     $('cmtOpen').addEventListener('click', openCmt);
     $('cmtDone').addEventListener('click', closeCmt);
     $('cmtEdit').addEventListener('click', () => showForm($('cmtForm').hidden));
@@ -2273,7 +2265,7 @@
     $('cmtKeep').addEventListener('click', keepComment);
     $('cmtCancel').addEventListener('click', closeSheet);
     $('cmtShade').addEventListener('click', closeSheet);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') cmtWatch(true); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') cmtWatch(true); else setMode(false); });
     cmtLine(); cmtWatch(true);
   }
 
