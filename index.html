@@ -212,7 +212,7 @@
   /* Profile: one setting to a row, its name on the left and its value, large, at the right edge. The rows share the height
      that is left (2.6 to 3.6rem each); what the app says about itself is at the bottom. A window too low for it scrolls. */
   #profPanel { padding-top: 0.3rem; gap: 0; overflow-y: auto; overscroll-behavior: contain; }
-  .prow { flex: 1 1 2.8rem; min-height: 2.8rem; max-height: 3.6rem; display: flex; align-items: center; gap: 0.7rem; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .prow { flex: 1 1 2.8rem; min-height: 2.6rem; max-height: 3.6rem; display: flex; align-items: center; gap: 0.7rem; border-bottom: 1px solid var(--line); cursor: pointer; }
   .prow .pl { flex: 1 1 auto; font-size: 1.1rem; font-weight: 500; color: var(--ink); white-space: nowrap; }
   .prow .pside { font: 500 0.95rem var(--mono); color: var(--num); white-space: nowrap; }                /* the weight in kg, beside the box */
   /* Every value that can be changed sits in a box, so that it reads as something to type in or to pick. All but the date are one
@@ -230,6 +230,54 @@
   .prof-info .k { font-weight: 600; color: var(--ink); }
   .prof-info .ver { font-family: var(--mono); font-weight: 600; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+  /* ---------- Comments ----------
+     A finger held on one spot writes a comment, so a held finger picks up no text (the boxes keep theirs). The sheet that takes
+     the comment lies at the top, clear of the keyboard and, where there is room, of what was held; the panel that lists and sends them lies over the Profile view. */
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  input, textarea { -webkit-user-select: text; user-select: text; }
+  .cmt-lnk { position: relative; padding: 0; border: none; background: none; font: inherit; font-weight: 600; color: var(--blue); text-decoration: underline; text-underline-offset: 0.14em; cursor: pointer; }
+  .cmt-lnk::after { content: ''; position: absolute; inset: -0.55rem -0.6rem; }
+  .cmt-lnk:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .cmt-lnk:disabled { color: var(--num); text-decoration: none; cursor: default; }
+  .cmt-fig { font-family: var(--mono); font-weight: 600; }
+  .prof-info .cmt-v { white-space: nowrap; }
+  .prof-info .cmt-k { width: 0; white-space: nowrap; }      /* a little wider than the other names: it takes none of the column, so that no line beside them gets shorter */
+  #tabProf.new::before { content: ''; position: absolute; top: 0.5rem; right: 16%; width: 0.42rem; height: 0.42rem; border-radius: 50%; background: var(--red); }
+  .cmt-panel { position: fixed; inset: 0; top: max(env(safe-area-inset-top, 0px), var(--bar-h, 0px)); z-index: 52; background: var(--bg); display: flex; flex-direction: column; gap: 0.6rem; padding: 0.6rem 0.8rem calc(var(--nav-h) + 0.45rem + env(safe-area-inset-bottom, 0px)); font-family: var(--sans); }
+  .cmt-bar { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; }
+  .cmt-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 0.4rem; }
+  .cmt-empty { font-size: 0.9rem; line-height: 1.4; color: var(--num); padding: 0.4rem 0.1rem; }
+  .cmt-title { font-size: 1.1rem; font-weight: 700; color: var(--ink); }
+  .cmt-set { display: flex; flex-direction: column; gap: 0.5rem; }
+  .cmt-who { display: flex; align-items: baseline; gap: 0.7rem; font-size: 0.8rem; line-height: 1.35; color: var(--num); white-space: nowrap; }
+  .cmt-who .k { font-weight: 600; color: var(--ink); }
+  .cmt-who #cmtWho { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .cmt-who .cmt-lnk { flex: 0 0 auto; min-width: 3.4rem; text-align: right; }
+  .cmt-form { display: flex; flex-direction: column; gap: 0.45rem; }
+  .cmt-form label { display: flex; align-items: center; gap: 0.7rem; }
+  .cmt-form .pl { flex: 0 0 3.4rem; font-size: 0.95rem; font-weight: 500; color: var(--ink); }
+  .cmt-form input { flex: 1 1 auto; min-width: 0; box-sizing: border-box; height: 2.1rem; padding: 0 0.5rem; font: 0.9rem var(--mono); color: var(--ink); border: 1.5px solid #80868b; border-radius: 0.4rem; background: var(--bg); }
+  .cmt-form input:focus-visible, .cmt-sheet textarea:focus-visible { outline: none; border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+  .cmt-form input::placeholder, .cmt-sheet textarea::placeholder { color: #5f6368; opacity: 1; }
+  .cmt-form .grp, .cmt-now .grp { justify-content: flex-end; }
+  .cmt-now .cmt-lnk { font-size: 0.8rem; margin-right: 0.4rem; }
+  #cmtForget, #cmtPub { min-width: 4.6rem; }
+  #cmtPub.arm { background: #b3122f; }
+  .cmt-now { display: flex; flex-direction: column; gap: 0.45rem; padding: 0.55rem 0.6rem; border: 1.5px solid var(--ink); border-radius: 10px; }
+  .cmt-msg { max-height: 26vh; overflow-y: auto; overscroll-behavior: contain; font-size: 0.85rem; line-height: 1.4; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cmt-row { flex: 0 0 auto; display: flex; align-items: center; gap: 0.6rem; padding-bottom: 0.4rem; border-bottom: 1px solid var(--line); }
+  .cmt-row > div { flex: 1 1 auto; min-width: 0; }
+  .cmt-what { font-size: 0.8rem; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cmt-note { font-size: 0.9rem; line-height: 1.35; color: var(--num); overflow-wrap: anywhere; }
+  #cmtNote { flex: 1 1 auto; min-width: 0; font-size: 0.8rem; line-height: 1.3; color: var(--num); }
+  #cmtNote.bad { color: var(--red); font-weight: 600; }
+  .cmt-shade { position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, 0.35); }
+  .cmt-mark { position: fixed; z-index: 71; box-sizing: border-box; border: 2px solid var(--blue); border-radius: 4px; background: rgba(26, 115, 232, 0.12); pointer-events: none; }
+  .cmt-sheet { position: fixed; z-index: 72; left: 0.6rem; right: 0.6rem; top: calc(0.6rem + env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; gap: 0.5rem; padding: 0.7rem; background: var(--bg); border: 1.5px solid var(--ink); border-radius: 12px; font-family: var(--sans); }
+  .cmt-on { font-size: 0.9rem; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cmt-on b { font-weight: 700; }
+  .cmt-sheet textarea { width: 100%; box-sizing: border-box; padding: 0.45rem 0.5rem; font: 1rem/1.35 var(--sans); color: var(--ink); border: 1.5px solid #80868b; border-radius: 0.4rem; background: var(--bg); resize: none; }
 </style>
 <div class="store-bar" id="storeBar" role="alert" hidden></div>
 <div class="tabs" id="tabs" role="tablist">
@@ -367,8 +415,40 @@
   <div class="prof-info">
     <span class="k">Calories</span><span id="labNote"></span>
     <span class="k">Sessions</span><span>Kept in this browser only. Back up on the Sessions tab.</span>
-    <span class="k">Version</span><span class="ver">v2.43</span>
+    <span class="k cmt-k">Comments</span><span class="cmt-v"><span id="cmtLine"></span> <button class="cmt-lnk" id="cmtOpen" type="button">Open</button></span>
+    <span class="k">Version</span><span class="ver">v2.44</span>
   </div>
+</div>
+
+<div class="cmt-panel" id="cmtPanel" hidden>
+  <div class="cmt-bar">
+    <span class="cmt-title">Comments</span>
+    <button class="btn btn-reset btn-sm" id="cmtDone" type="button">Done</button>
+  </div>
+  <div class="cmt-set">
+    <div class="cmt-who"><span class="k">GitHub</span><span id="cmtWho"></span><button class="cmt-lnk" id="cmtEdit" type="button">Set up</button></div>
+    <div class="cmt-form" id="cmtForm" hidden>
+      <label><span class="pl">Repo</span><input id="cmtRepo" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="owner/name"></label>
+      <label><span class="pl">Token</span><input id="cmtToken" type="password" autocomplete="off" spellcheck="false" placeholder="Paste it here"></label>
+      <div class="grp"><button class="btn btn-reset btn-sm" id="cmtForget" type="button">Forget</button><button class="btn btn-interval btn-sm" id="cmtSave" type="button">Save</button></div>
+    </div>
+  </div>
+  <div class="cmt-now" id="cmtNow" hidden>
+    <div class="cmt-msg" id="cmtMsg"></div>
+    <div class="grp"><button class="cmt-lnk" id="cmtAgain" type="button">Check now</button><button class="btn btn-interval btn-sm" id="cmtTry" type="button" hidden>Try it</button><button class="btn btn-connect btn-sm" id="cmtPub" type="button" hidden>Publish</button></div>
+  </div>
+  <div class="cmt-list" id="cmtList"></div>
+  <div class="cmt-bar">
+    <span id="cmtNote"></span>
+    <button class="btn btn-connect btn-sm" id="cmtSend" type="button" disabled>Send to Claude</button>
+  </div>
+</div>
+<div class="cmt-shade" id="cmtShade" hidden></div>
+<div class="cmt-mark" id="cmtMark" hidden></div>
+<div class="cmt-sheet" id="cmtSheet" role="dialog" aria-label="Comment" hidden>
+  <div class="cmt-on">Comment on <b id="cmtOn"></b></div>
+  <textarea id="cmtText" rows="3" autocomplete="off" placeholder="What should change?"></textarea>
+  <div class="cmt-bar"><button class="btn btn-reset btn-sm" id="cmtCancel" type="button">Cancel</button><button class="btn btn-interval btn-sm" id="cmtKeep" type="button">Save</button></div>
 </div>
 
 <script>
@@ -825,6 +905,7 @@
   }
   // The three views. Sessions and Profile lie over the dashboard, down to the switch; a view that is already open is left as it is.
   function showTab(name) {            // 'dash', 'sess' or 'prof'
+    if (!$('cmtPanel').hidden) closeCmt();                  // the comments lie over the Profile view; a tap on any tab leaves them
     if (name !== 'sess' && !$('sessPanel').hidden) { hideBox(); $('sessPanel').hidden = true; }
     if (name !== 'prof' && !$('profPanel').hidden) {
       if ($('profPanel').contains(document.activeElement)) document.activeElement.blur();   // a box being typed in takes its value first
@@ -1912,6 +1993,290 @@
   // on a computer the hint above the boxes can make a scroll bar come or go
   new ResizeObserver(() => { if (canvas.width !== Math.round(canvas.clientWidth * (window.devicePixelRatio || 1))) resizeCanvas(); }).observe(canvas);
 
+  // ---------- Comments ----------
+  // Hold anything for a moment and a small sheet takes a comment on it. Comments wait in this browser until Send files them, as
+  // one issue, in a private GitHub repo of the owner's. A Claude scheduled task that watches that repo does the work and puts the
+  // result in next/ beside this page, with a few words about it in next/about.json; Publish (a "publish" label on the issue) asks
+  // it to make that version this one. The repo's name and the token that may file issues there are typed in on the Comments
+  // panel and kept in this browser only: they are in no backup and not in this file. A host that has comments of its own
+  // (Claude's viewer, see --host-bar) gets none of this.
+  const CMT_KEY = 'hr-comments', GH_KEY = 'hr-github', GH_API = 'https://api.github.com/repos/', HOLD_MS = 550, HOLD_MOVE = 10, CMT_POLL_MS = 60000, CMT_DAY = 86400000;
+  const HOSTED = !!getComputedStyle(document.documentElement).getPropertyValue('--host-bar').trim();
+  const VERSION = document.querySelector('.ver').textContent.trim().replace(/^v/, '');
+  const ON_TRIAL = /\/next\/(index\.html)?$/.test(location.pathname);                 // this page is a version on trial
+  const ROOT = location.pathname.replace(/index\.html$/, '').replace(/next\/$/, '');  // the folder of the version in use
+  const CMT_NAMES = { bpmVal: 'heart rate', bpmTag: 'BPM label', bigConnect: 'Connect button', statusText: 'device line', battWrap: 'battery', spark: 'chart',
+    zoneRows: 'zones', recSum: 'recoveries summary', recList: 'recoveries', sessList: 'sessions list', sessInfo: 'storage note', tabs: 'bottom switch' };
+  let cmt = { waiting: [], sent: [], pub: null, unseen: false, candSeen: '' }, gh = { repo: '', token: '' }, cand = null, liveV = null, cmtErr = '', cmtBusy = false, cmtTimer = null;
+  let holdTimer = null, holdAt = null, holdLost = null, holdSwallow = false, holdSwallowUntil = 0, lastTouch = false, cmtDraft = null, armTimer = null;
+  const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+    return false; };
+  const viewName = () => !$('cmtPanel').hidden ? 'Comments' : !$('profPanel').hidden ? 'Profile' : !$('sessPanel').hidden ? 'Sessions' : 'Dashboard';
+  const openBatch = () => cmt.sent.find(s => s.state !== 'done') || null;
+  const candReady = () => !!cand && (ON_TRIAL ? cand.version === VERSION : newer(cand.version, VERSION));
+  const liveNews = () => !!liveV && (newer(liveV, VERSION) || (ON_TRIAL && liveV === VERSION));
+  function cmtLoad() {
+    try { const d = JSON.parse(localStorage.getItem(CMT_KEY) || 'null');
+      if (d && Array.isArray(d.waiting) && Array.isArray(d.sent)) cmt = { waiting: d.waiting, sent: d.sent, pub: d.pub && d.pub.v ? d.pub : null, unseen: !!d.unseen, candSeen: String(d.candSeen || '') }; } catch (_) { }
+    try { const g = JSON.parse(localStorage.getItem(GH_KEY) || 'null'); if (g && typeof g.repo === 'string' && typeof g.token === 'string') gh = { repo: g.repo, token: g.token }; } catch (_) { }
+  }
+  function cmtStore() { try { localStorage.setItem(CMT_KEY, JSON.stringify(cmt)); } catch (_) { } }
+  function ghStore() { try { if (gh.repo || gh.token) localStorage.setItem(GH_KEY, JSON.stringify(gh)); else localStorage.removeItem(GH_KEY); } catch (_) { } }
+  // words in the labels' type, version and issue numbers in the figures' type
+  function vtext(el, s) {
+    el.textContent = '';
+    String(s).split(/(\bv\d+(?:\.\d+)+|#\d+)/).forEach((p, i) => {
+      if (!p) return;
+      if (i % 2) { const f = document.createElement('span'); f.className = 'cmt-fig'; f.textContent = p; el.appendChild(f); } else el.appendChild(document.createTextNode(p));
+    });
+  }
+  function cmtNote(msg, bad) { vtext($('cmtNote'), msg || ''); $('cmtNote').classList.toggle('bad', !!bad); }
+
+  // What was held: a name for the owner to read, and where and how it stood on the screen for whoever makes the change
+  function describe(el) {
+    let named = el; while (named && named !== document.body && !CMT_NAMES[named.id]) named = named.parentElement;
+    const own = (el.innerText || '').replace(/\s+/g, ' ').trim(), short = own && own.length <= 28 ? own : '';
+    const name = [named && CMT_NAMES[named.id], short].filter(Boolean).join(': ') || el.id || (typeof el.className === 'string' && el.className.trim().split(/\s+/)[0]) || el.tagName.toLowerCase();
+    const path = [];
+    for (let n = el; n && n !== document.body && path.length < 6; n = n.parentElement) {
+      path.unshift(n.tagName.toLowerCase() + (n.id ? '#' + n.id : typeof n.className === 'string' && n.className.trim() ? '.' + n.className.trim().split(/\s+/).join('.') : ''));
+      if (n.id) break;
+    }
+    const r = el.getBoundingClientRect(), cs = getComputedStyle(el), view = viewName();
+    return { view, label: `${view} · ${name}`, path: path.join(' > '), text: own.slice(0, 80), box: [r.left, r.top, r.width, r.height].map(v => Math.round(v * 10) / 10),
+      type: `${cs.fontSize} ${cs.fontWeight} ${cs.fontFamily.split(',')[0].replace(/['"]/g, '').trim()}`, color: cs.color };
+  }
+
+  // A finger (or the mouse button) that stays down on one spot writes a comment. The browser's own long press is the same sign.
+  function holdStop() { clearTimeout(holdTimer); holdTimer = null; holdAt = null; }
+  function holdStart(e) {
+    holdStop(); holdSwallow = false; lastTouch = e.pointerType === 'touch';       // a new touch: the one before it is over, whatever became of it
+    const el = e.target instanceof Element ? e.target : null;
+    if (!el || e.button > 0 || e.isPrimary === false || !$('cmtSheet').hidden || el.closest('input, textarea, select, #cmtSheet')) return;
+    holdAt = { x: e.clientX, y: e.clientY, el };
+    holdTimer = setTimeout(holdFire, HOLD_MS);
+  }
+  function holdMove(e) { if (holdAt && Math.hypot(e.clientX - holdAt.x, e.clientY - holdAt.y) > HOLD_MOVE) holdStop(); }
+  function holdUp() { holdStop(); if (holdSwallow) { holdSwallow = false; holdSwallowUntil = Date.now() + 400; } }
+  function holdCancel() { if (holdAt) holdLost = { el: holdAt.el, t: Date.now() }; holdUp(); }   // the browser took the touch over; its long press may follow
+  function holdFire(lost) {
+    const el = lost && lost.el ? lost.el : holdAt && holdAt.el;
+    holdStop(); holdLost = null;
+    if (!el || !el.isConnected || !$('cmtSheet').hidden) return;
+    if (lost) holdSwallowUntil = Date.now() + 400; else holdSwallow = true;      // the finger is still down, or (lost) has just been taken over
+    openSheet(el);
+    try { if (navigator.vibrate) navigator.vibrate(12); } catch (_) { }
+  }
+  function holdMenu(e) {
+    if (!lastTouch || (e.target instanceof Element && e.target.closest('input, textarea, select'))) return;
+    e.preventDefault();
+    if (holdAt) holdFire(); else if (holdLost && Date.now() - holdLost.t < 400) holdFire(holdLost);
+  }
+  function holdClick(e) {           // the tap that ends a hold belongs to the hold, not to the button under it
+    if ((holdSwallow || Date.now() < holdSwallowUntil) && !(e.target instanceof Element && e.target.closest('#cmtSheet'))) {
+      e.stopPropagation(); e.preventDefault(); holdSwallow = false; holdSwallowUntil = 0;
+    }
+  }
+  function openSheet(el) {
+    cmtDraft = describe(el);
+    const r = el.getBoundingClientRect(), m = $('cmtMark').style, x0 = Math.max(0, r.left), y0 = Math.max(0, r.top);
+    m.left = x0 + 'px'; m.top = y0 + 'px'; m.width = Math.max(8, Math.min(innerWidth, r.right) - x0) + 'px'; m.height = Math.max(8, Math.min(innerHeight, r.bottom) - y0) + 'px';
+    const sh = $('cmtSheet'); sh.style.top = '';
+    $('cmtOn').textContent = cmtDraft.label; $('cmtText').value = '';
+    $('cmtShade').hidden = $('cmtMark').hidden = sh.hidden = false;
+    // at the top it would lie on what was held: then it goes under that, as long as it stays in the half the keyboard leaves free
+    const top0 = sh.getBoundingClientRect().top, h = sh.offsetHeight, under = Math.max(0, r.bottom) + 8;
+    if (r.top < top0 + h + 4 && r.bottom > top0 - 4 && under + h <= innerHeight * 0.52) sh.style.top = under + 'px';
+    $('cmtText').focus({ preventScroll: true });
+  }
+  function closeSheet() { cmtDraft = null; $('cmtText').blur(); $('cmtShade').hidden = $('cmtMark').hidden = $('cmtSheet').hidden = true; }
+  function keepComment() {
+    const note = $('cmtText').value.trim();
+    if (!note || !cmtDraft) { $('cmtText').focus(); return; }
+    cmt.waiting.push({ ...cmtDraft, note: note.slice(0, 2000), t: Date.now() });
+    cmtStore(); closeSheet(); renderCmt(); say('Comment saved.', 3000);
+  }
+
+  // GitHub, with the owner's token. Every answer is data: it is shown as plain text and nothing in it is run.
+  async function ghCall(method, path, body) {
+    try {
+      const r = await fetch(GH_API + gh.repo + path, { method, cache: 'no-store', body: body ? JSON.stringify(body) : undefined,
+        headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + gh.token, 'X-GitHub-Api-Version': '2022-11-28', ...(body ? { 'Content-Type': 'application/json' } : {}) } });
+      let data = null; try { data = await r.json(); } catch (_) { }
+      return { ok: r.ok, status: r.status, data };
+    } catch (_) { return { ok: false, status: 0, data: null }; }
+  }
+  const ghWhy = (r) => r.status === 0 ? 'Couldn’t reach GitHub.' : r.status === 401 ? 'GitHub didn’t accept the token.' : r.status === 404 ? 'That token can’t see that repo.'
+    : r.status === 403 || r.status === 429 ? 'GitHub refused: the token lacks the Issues permission, or it is asking for a pause.' : `GitHub answered ${r.status}.`;
+  function issueBody(notes) {
+    const scr = [innerWidth, innerHeight, Math.round((devicePixelRatio || 1) * 1000) / 1000];
+    const lines = notes.map((n, i) => `${i + 1}. **${n.label}**: ${n.note.replace(/\s+/g, ' ')}\n   \`${n.path}\` · ${n.box[2]}×${n.box[3]} px at (${n.box[0]}, ${n.box[1]}) · ${n.type}${n.text ? ` · shows “${n.text}”` : ''}`);
+    const data = JSON.stringify({ kind: 'hrm-comments', v: 1, app: VERSION, trial: ON_TRIAL, screen: scr, ua: navigator.userAgent, sent: Date.now(), notes }).replace(/`/g, '\\u0060');
+    return `<!-- hrm-comments 1 -->\nApp v${VERSION}${ON_TRIAL ? ' (on trial, in next/)' : ''} · screen ${scr[0]}×${scr[1]} at ${scr[2]}x\n\n${lines.join('\n')}\n\n\`\`\`json\n${data}\n\`\`\`\n`;
+  }
+  async function sendComments() {
+    if (cmtBusy || !cmt.waiting.length) return;
+    if (!gh.repo || !gh.token) { showForm(true); cmtNote('Add the repo and the token first.', true); return; }
+    cmtBusy = true; cmtNote('Sending…'); renderCmt();
+    const notes = cmt.waiting.slice(), r = await ghCall('POST', '/issues', { title: `Comments on v${VERSION} (${notes.length})`, body: issueBody(notes) });
+    cmtBusy = false;
+    if (!r.ok || !r.data || typeof r.data.number !== 'number') { cmtNote(ghWhy(r) + ' The comments are still here.', true); renderCmt(); return; }
+    cmt.waiting = cmt.waiting.filter(n => !notes.includes(n));
+    cmt.sent.unshift({ n: r.data.number, t: Date.now(), count: notes.length, state: 'sent', reply: '', replyAt: 0 }); cmt.sent.length = Math.min(cmt.sent.length, 5);
+    cmtStore(); cmtNote(`Sent as #${r.data.number}.`); renderCmt(); cmtWatch();
+  }
+  async function aboutNext() {      // the version on trial, if there is one: { version, summary, issues }
+    try {
+      const r = await fetch(`${ROOT}next/about.json?t=${Date.now()}`, { cache: 'no-store' }); if (!r.ok) return null;
+      const a = await r.json();
+      return a && typeof a.version === 'string' && /^\d+(\.\d+)+$/.test(a.version) ? { version: a.version, summary: String(a.summary || '').slice(0, 600), issues: Array.isArray(a.issues) ? a.issues.filter(Number.isInteger) : [] } : null;
+    } catch (_) { return null; }
+  }
+  async function liveVersion() {
+    try { const r = await fetch(`${ROOT}?t=${Date.now()}`, { cache: 'no-store' }), m = r.ok && /class="ver">v(\d+(?:\.\d+)+)</.exec(await r.text()); return m ? m[1] : null; } catch (_) { return null; }
+  }
+  async function cmtCheck() {
+    if (cmtBusy) return;
+    cmtBusy = true; cmtErr = '';
+    try {
+      const b = openBatch();
+      if (b && gh.repo && gh.token) {
+        const [iss, com] = await Promise.all([ghCall('GET', `/issues/${b.n}`), ghCall('GET', `/issues/${b.n}/comments?per_page=100`)]);
+        if (!iss.ok) cmtErr = ghWhy(iss);
+        const last = com.ok && Array.isArray(com.data) && com.data.length ? com.data[com.data.length - 1] : null, at = last ? Date.parse(last.created_at) || 0 : 0;
+        if (last && at > (b.replyAt || 0)) { b.reply = String(last.body || '').replace(/<!--[\s\S]*?-->/g, '').trim().slice(0, 1500); b.replyAt = at; cmt.unseen = true; }
+        if (iss.ok && iss.data && iss.data.state === 'closed') b.state = 'done';
+      }
+      const a = await aboutNext();
+      if (a && a.version !== cmt.candSeen && (ON_TRIAL ? a.version === VERSION : newer(a.version, VERSION))) { cmt.candSeen = a.version; cmt.unseen = true; }
+      cand = a;
+      if (cmt.pub) {
+        liveV = await liveVersion();
+        if (liveV && !newer(cmt.pub.v, liveV)) { for (const s of cmt.sent) if (s.t <= cmt.pub.t) s.state = 'done'; cmt.pub = null; cmt.unseen = true; }
+        else if (Date.now() - cmt.pub.t > CMT_DAY) cmt.pub = null;
+      }
+    } catch (_) { }
+    cmtBusy = false;
+    if (!$('cmtPanel').hidden) cmt.unseen = false;
+    cmtStore(); renderCmt(); cmtWatch();
+  }
+  function cmtWatch(now) {          // look again every minute while something is under way
+    const b = openBatch(), live = !!(cmt.pub || (b && Date.now() - b.t < CMT_DAY));
+    if (!live) { clearInterval(cmtTimer); cmtTimer = null; return; }
+    if (!cmtTimer) cmtTimer = setInterval(() => { if (document.visibilityState === 'visible') cmtCheck(); }, CMT_POLL_MS);
+    if (now) cmtCheck();
+  }
+  function onPublish() {
+    const b = $('cmtPub');
+    if (cmtBusy || !candReady()) return;
+    if (!b.classList.contains('arm')) { b.classList.add('arm'); b.textContent = 'Sure?'; armTimer = setTimeout(() => { b.classList.remove('arm'); b.textContent = 'Publish'; }, 3000); return; }
+    clearTimeout(armTimer); b.classList.remove('arm'); b.textContent = 'Publish';
+    publish();
+  }
+  async function publish() {
+    const b = openBatch(), n = cand.issues.length ? cand.issues[cand.issues.length - 1] : b && b.n, v = cand.version;
+    if (!n) { cmtNote('This browser has no sent comments to publish from.', true); return; }
+    cmtBusy = true; cmtNote('Asking Claude to publish…'); renderCmt();
+    const r = await ghCall('POST', `/issues/${n}/labels`, { labels: ['publish'] });
+    cmtBusy = false;
+    if (!r.ok) { cmtNote(ghWhy(r) + ' Nothing was published.', true); renderCmt(); return; }
+    cmt.pub = { v, n, t: Date.now() }; cmtStore(); cmtNote(''); renderCmt(); cmtWatch();
+  }
+  function onTry() {
+    if (liveNews()) location.href = `${ROOT}?v=${liveV}`;
+    else if (ON_TRIAL) location.href = ROOT;
+    else if (candReady()) location.href = `${ROOT}next/?v=${cand.version}`;
+  }
+
+  function showForm(on) {
+    $('cmtForm').hidden = !on;
+    $('cmtEdit').textContent = on ? 'Close' : gh.repo && gh.token ? 'Change' : 'Set up';
+    if (on) { $('cmtRepo').value = gh.repo; $('cmtToken').value = ''; }
+  }
+  async function ghSave() {
+    const repo = $('cmtRepo').value.trim().replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, ''), token = $('cmtToken').value.trim() || gh.token;
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { cmtNote('Write the repo as owner/name.', true); return; }
+    if (!token) { cmtNote('Paste the token.', true); return; }
+    if (cmtBusy) return;
+    const was = gh; gh = { repo, token }; cmtBusy = true; cmtNote('Checking…');
+    const r = await ghCall('GET', '');
+    cmtBusy = false;
+    if (!r.ok) { gh = was; cmtNote(ghWhy(r) + ' Nothing was saved.', true); renderCmt(); return; }
+    ghStore(); $('cmtToken').value = ''; showForm(false);
+    const d = r.data || {};
+    cmtNote(d.has_issues === false ? 'Saved, but issues are turned off in that repo.' : d.private === false ? 'Saved. That repo is public: anyone can read what is sent there.' : 'Saved.', d.has_issues === false || d.private === false);
+    renderCmt();
+  }
+  function onForget() {
+    const b = $('cmtForget');
+    if (!b.classList.contains('arm')) { b.classList.add('arm'); b.textContent = 'Sure?'; armTimer = setTimeout(() => { b.classList.remove('arm'); b.textContent = 'Forget'; }, 3000); return; }
+    clearTimeout(armTimer); b.classList.remove('arm'); b.textContent = 'Forget';
+    gh = { repo: '', token: '' }; ghStore(); showForm(true); cmtNote('The repo and the token are gone from this browser.'); renderCmt();
+  }
+
+  function cmtLine() {              // the line on the Profile tab, and the dot on its place in the switch
+    const w = cmt.waiting.length, b = openBatch();
+    vtext($('cmtLine'), cmt.pub ? `Publishing v${cmt.pub.v}.` : liveNews() ? `v${liveV} is live.` : ON_TRIAL ? `Trying v${VERSION}.` : candReady() ? `v${cand.version} is ready.`
+      : w ? `${w} waiting.` : b ? (b.reply ? 'Claude replied.' : 'Sent. Waiting for Claude.') : 'Hold anything to write one.');
+    $('tabProf').classList.toggle('new', w > 0 || !!cmt.unseen);
+  }
+  function renderCmt() {
+    cmtLine();
+    if ($('cmtPanel').hidden) return;
+    const set = !!(gh.repo && gh.token), b = openBatch(), last = cmt.sent[0] || null, lines = [];
+    $('cmtWho').textContent = set ? `${gh.repo}, token ending ${gh.token.slice(-4)}` : 'Not set up yet.';
+    if ($('cmtForm').hidden) $('cmtEdit').textContent = set ? 'Change' : 'Set up';
+    let acts = '';
+    if (cmt.pub) lines.push(`Publishing v${cmt.pub.v}. It takes a few minutes.`);
+    else if (liveNews()) { lines.push(`v${liveV} is live.`); acts = 'live'; }
+    else if (candReady()) { lines.push(ON_TRIAL ? `You are trying v${cand.version}.` : `v${cand.version} is ready.`); if (cand.summary) lines.push(cand.summary); acts = 'ready'; }
+    else if (last && last.reply) lines.push(`Claude, ${fmtStamp(last.replyAt)}:`, last.reply);
+    else if (b) lines.push(`Sent ${fmtStamp(b.t)} as #${b.n}. Waiting for Claude.`);
+    if (cmtErr) lines.push(cmtErr);
+    $('cmtNow').hidden = !lines.length;
+    vtext($('cmtMsg'), lines.join('\n'));
+    $('cmtTry').hidden = !acts; $('cmtTry').textContent = acts === 'live' ? 'Reload' : ON_TRIAL ? 'Back to live' : 'Try it';
+    $('cmtPub').hidden = acts !== 'ready'; $('cmtPub').disabled = cmtBusy || !set;
+    $('cmtAgain').hidden = !(b || cmt.pub); $('cmtAgain').disabled = cmtBusy;
+    const list = $('cmtList'); list.textContent = '';
+    if (!cmt.waiting.length) { const e = document.createElement('div'); e.className = 'cmt-empty'; e.textContent = 'No comments waiting. Hold anything in the app for a moment to write one.'; list.appendChild(e); }
+    cmt.waiting.forEach((n) => {
+      const row = document.createElement('div'), txt = document.createElement('div'), on = document.createElement('div'), note = document.createElement('div'), del = document.createElement('button');
+      row.className = 'cmt-row'; on.className = 'cmt-what'; on.textContent = n.label; note.className = 'cmt-note'; note.textContent = n.note;
+      del.className = 'btn btn-reset btn-sm'; del.type = 'button'; del.textContent = 'Remove';
+      del.addEventListener('click', () => { cmt.waiting = cmt.waiting.filter(x => x !== n); cmtStore(); renderCmt(); });
+      txt.appendChild(on); txt.appendChild(note); row.appendChild(txt); row.appendChild(del); list.appendChild(row);
+    });
+    $('cmtSend').disabled = cmtBusy || !cmt.waiting.length;
+  }
+  function openCmt() { $('cmtPanel').hidden = false; cmt.unseen = false; cmtStore(); cmtNote(''); showForm(!(gh.repo && gh.token)); renderCmt(); cmtCheck(); }
+  function closeCmt() { if ($('cmtPanel').contains(document.activeElement)) document.activeElement.blur(); $('cmtPanel').hidden = true; cmtLine(); }
+  function cmtInit() {
+    if (HOSTED) return;
+    cmtLoad();
+    document.addEventListener('pointerdown', holdStart, true);
+    document.addEventListener('pointermove', holdMove, { capture: true, passive: true });
+    document.addEventListener('pointerup', holdUp, true);
+    document.addEventListener('pointercancel', holdCancel, true);
+    document.addEventListener('contextmenu', holdMenu);
+    document.addEventListener('click', holdClick, true);
+    $('cmtOpen').addEventListener('click', openCmt);
+    $('cmtDone').addEventListener('click', closeCmt);
+    $('cmtEdit').addEventListener('click', () => showForm($('cmtForm').hidden));
+    $('cmtSave').addEventListener('click', ghSave);
+    $('cmtForget').addEventListener('click', onForget);
+    $('cmtSend').addEventListener('click', sendComments);
+    $('cmtAgain').addEventListener('click', cmtCheck);
+    $('cmtTry').addEventListener('click', onTry);
+    $('cmtPub').addEventListener('click', onPublish);
+    $('cmtKeep').addEventListener('click', keepComment);
+    $('cmtCancel').addEventListener('click', closeSheet);
+    $('cmtShade').addEventListener('click', closeSheet);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') cmtWatch(true); });
+    cmtLine(); cmtWatch(true);
+  }
+
   // ---------- Wire up ----------
   $('bigConnect').addEventListener('click', connect);
   confirmTap('resetBtn', 'save and start over', archiveCurrent);
@@ -1932,7 +2297,7 @@
     if (el.type !== 'date') el.addEventListener('change', () => onSettingDone(k));   // a date box sends this while it is being typed in
   }
 
-  loadSettings(); clearState(); refreshAll(); stayAwake();
+  loadSettings(); clearState(); refreshAll(); stayAwake(); cmtInit();
   if (!navigator.bluetooth) $('noBtMsg').hidden = false;
   resizeCanvas();
   requestAnimationFrame(resizeCanvas);
